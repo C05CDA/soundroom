@@ -3,7 +3,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 const canvas = document.getElementById("view");
 const renderer = new T.WebGLRenderer({ canvas });
 const camera = new T.PerspectiveCamera(64, 1, 0.022, 400);
-const size = new T.Vector2();
+
 const sides = [-1, 1],
   black = 0x141326,
   steel = 0x484966,
@@ -12,6 +12,9 @@ const sides = [-1, 1],
   amber = 0xff963d,
   pink = 0xff4479;
 let scene, pieces, pose, theme;
+const rhythm = new T.Vector3();
+let dancer = null,
+  beams = [];
 const random = (n) => Math.abs(Math.sin(n * 134.349) * 6571) % 1;
 const themes = {
   studio: [0x302343, 0xff945d, 0x7755ff],
@@ -35,7 +38,7 @@ function rgb(c) {
 function material(r) {
   return new T.ShaderMaterial({
     uniforms: {
-      resolution: { value: size },
+      music: { value: rhythm },
       mist: { value: rgb(theme[0]) },
       depth: { value: r.d },
       key: { value: rgb(theme[1]) },
@@ -43,17 +46,33 @@ function material(r) {
       span: { value: r.w },
     },
     vertexShader: `
- uniform vec2 resolution;
+
  attribute vec4 paint;
+ attribute vec3 motion;
+ uniform vec3 music;
  varying vec4 pigment; varying vec3 pos; varying vec3 norm;
  void main(){
  pos=position;norm=normal;pigment=paint;
- vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.);
- if(p.w>.05)p.xy=floor(p.xy/p.w*resolution+.5)/resolution*p.w;
+ vec3 point=position;
+ // Phase varies by person. Feet stay grounded while legs bend and shoulders sway.
+ if(motion.x>0.){
+   float phase=motion.x;
+   float hit=music.y*(.65+.32*sin(phase));
+   float sway=sin(music.x*3.4+phase)*music.z;
+   float weight=clamp(position.y/max(.1,motion.y-.68),0.,1.);
+   point.y-=weight*hit*.17;
+   point.x+=weight*(sway*.135+hit*.05);
+   if(motion.z!=0.){
+     float reach=clamp((position.y-motion.y+.36)/.56,0.,1.);
+     point.x+=reach*motion.z*hit*.16;
+     point.y+=reach*hit*.15;
+   }
+ }
+ vec4 p=projectionMatrix*modelViewMatrix*vec4(point,1.);
  gl_Position=p;
  }`,
     fragmentShader: `
- uniform vec3 mist,key,rim;uniform float depth,span;
+ uniform vec3 music;uniform vec3 mist,key,rim;uniform float depth,span;
  varying vec4 pigment; varying vec3 pos;varying vec3 norm;
  void main(){
  vec3 n=normalize(norm);
@@ -63,11 +82,16 @@ function material(r) {
  vec3 light=mix(key,rim,t);
  float bright=.6+.24*n.y+.16*n.z-.1*n.x;
  vec3 c=pigment.rgb*(bright+.36*light+noise*.115);
- if(pigment.a>1.5){
+ if(pigment.a>2.5){
+ float bar=music.z*8.+music.y*4.+sin(music.x*8.+floor(pos.x*10.))*1.4;
+ c=pigment.rgb*(.18+.82*step(pigment.a-3.,bar));
+ }else if(pigment.a>1.5){
  float seam=step(.024,fract(pos.x*3.))*step(.012,fract(pos.z*.68+floor(pos.x*3.)*.45));
  c*=.64+.27*seam+.2*fract(q.x*.377);
- }else if(pigment.a>.5)c=pigment.rgb;
+ }else if(pigment.a>.5)c=pigment.rgb*(.94+.16*music.y+.12*music.z);
+
  else c+=light*.1*max(0.,dot(n,normalize(vec3(-pos.x,.7,1.))));
+ if(pigment.a<.5)c+=light*.1*music.y*max(0.,n.y+.2);
  float f=length(pos-cameraPosition)/depth;
  c=mix(c,mist,clamp(f*f*.65,0.,.86));
  vec2 p=mod(floor(gl_FragCoord.xy),4.);
@@ -85,6 +109,9 @@ function add(g, x, y, z, c, kind = 0, rot = 0) {
   const v = [...rgb(c).toArray(), kind];
   for (let i = 0; i < a.length; i += 4) a.set(v, i);
   g.setAttribute("paint", new T.BufferAttribute(a, 4));
+  const m = new Float32Array(g.attributes.position.count * 3);
+  if (dancer) for (let i = 0; i < m.length; i += 3) m.set(dancer, i);
+  g.setAttribute("motion", new T.BufferAttribute(m, 3));
   pieces.push(g);
 }
 function box(x, y, z, w, h, d, c = black, k = 0, rot = 0) {
@@ -321,7 +348,7 @@ function studio(mode) {
           0.011,
           0.014,
           j > 5 ? amber : 0x53ffb7,
-          1,
+          3 + j,
         );
     }
   }
@@ -391,11 +418,41 @@ function vehicle(r) {
       0.025 + 0.082 * random(i),
       0.01,
       theme[1],
-      1,
+      3 + (i % 5),
     );
   for (let s of sides) {
     panel(s * w, 0.94, d / 2, 8, 3, "side", (-s * Math.PI) / 2);
-    driver(s * span, sy, sz, 0.114, true);
+    for (const [type, width, height, depth] of [
+      ["front", span, sy, sz],
+      ...r.extra,
+    ]) {
+      const high = type === "high",
+        radius = high ? 0.052 : 0.138;
+      const first = pieces.length;
+      disc(0, 0, 0, radius, black);
+      disc(0, 0, 0.009, radius * 0.92, steel);
+      disc(0, 0, 0.017, radius * 0.86, black);
+      for (let j = -4; j <= 4; j++)
+        box(
+          0,
+          j * radius * 0.16,
+          0.024,
+          radius * Math.sqrt(0.66 - (j * 0.16) ** 2) * 2,
+          0.009,
+          0.006,
+          0x444459,
+        );
+      for (let i = first; i < pieces.length; i++)
+        pieces[i]
+          .rotateY((-s * Math.PI) / 2)
+          .translate(s * width, height, depth);
+    }
+    // A-pillar trim, door lighting and inset dashboard vents.
+    box(s * (w / 2 - 0.09), 1.04, 1.09, 0.11, 0.17, 0.16, black);
+    for (let i = 0; i < 6; i++)
+      box(s * 0.73, 0.82 + i * 0.021, 0.969, 0.24, 0.012, 0.014, black);
+    box(s * (w / 2 - 0.13), 0.71, 2.22, 0.014, 0.013, 2.02, theme[1], 1);
+    box(s * 0.32, 0.41, 1.45, 0.042, 0.8, 0.83, leather);
     for (let j = 0; j < 2; j++) {
       let z = 1.73 + j * 1.05;
       chair(s * 0.46, 0, z, 0.75, leather);
@@ -482,8 +539,48 @@ function venue(r, count) {
       );
   }
   if (id === "cinema") {
-    box(0, 4, 0.22, 10.96, 5.88, 0.38);
-    panel(0, 4, 0.43, 10.72, 5.65, "night");
+    // Perforated screen covers L/C/R and the subwoofer section.
+    for (const offset of [-span, 0, span]) speaker(offset, sy, sz, 1.44);
+    box(0, 4, sz + 0.39, 13.4, 6.96, 0.14);
+    panel(0, 4, sz + 0.475, 13.08, 6.51, "night");
+    for (let j = -10; j <= 10; j++)
+      box(j * 0.77, 0.45, sz + 0.43, 0.742, 0.9, 0.32, 0x211323);
+    for (const [type, width, height, depth] of r.extra) {
+      if (type === "center") continue;
+      for (const s of sides) {
+        const first = pieces.length;
+        box(0, 0, -0.17, 0.72, 0.84, 0.38, black);
+        box(0, 0, 0.032, 0.64, 0.76, 0.045, 0x353142);
+        for (let i = -5; i <= 5; i++)
+          box(0, i * 0.06, 0.06, 0.56, 0.022, 0.01, black);
+        box(0, -0.343, 0.066, 0.094, 0.022, 0.01, cyan, 1);
+        for (let i = first; i < pieces.length; i++)
+          pieces[i]
+            .rotateX(0.26)
+            .rotateY(type === "side" ? (-s * Math.PI) / 2 : Math.PI)
+            .translate(s * width, height, depth);
+      }
+    }
+    for (const s of sides) {
+      for (let j = 0; j < 20; j++)
+        box(
+          s * (6.78 + j * 0.08),
+          4,
+          sz + 0.25 + 0.15 * Math.sin(j),
+          0.105,
+          8,
+          0.35,
+          j % 2 ? 0x59172e : 0x9e2647,
+        );
+      for (let i = 0; i < 8; i++) {
+        box(s * 8.46, 4, 4 + 3 * i, 0.075, 7.99, 2.8, 0x4b1f3a);
+        box(s * 8.39, 3, 5.43 + 3 * i, 0.06, 4, 0.038, 0xff7846, 1);
+      }
+    }
+    for (let i = 0; i < 11; i++)
+      box(0, h - 0.19, 4 + i * 2, 15, 0.31, 1.87, 0x20182e);
+    box(0, 6.7, d - 0.24, 2.5, 1.02, 0.37);
+    disc(0, 6.7, d - 0.48, 0.16, ivory, 1);
   } else if (id === "theatre") {
     for (let j = -20; j <= 20; j++)
       box(
@@ -525,11 +622,13 @@ function venue(r, count) {
         );
       }
   }
-  for (let j = -1; j <= 1; j++) {
-    box(j * 1.31, 0.67, sz - 0.41, 1.29, 1.34, 1.1);
-    driver(j * 1.31, 0.67, sz + 0.16, 0.52, false);
-  }
+  if (id !== "cinema")
+    for (let j = -1; j <= 1; j++) {
+      box(j * 1.31, 0.67, sz - 0.41, 1.29, 1.34, 1.1);
+      driver(j * 1.31, 0.67, sz + 0.16, 0.52, false);
+    }
   for (let s of sides) {
+    if (id === "cinema") continue;
     for (let off of [-0.47, 0.47])
       box(
         s * span + off * scale,
@@ -576,7 +675,7 @@ function venue(r, count) {
         box(s * (w / 2 - 6), j * 3.4 + 3, d / 2, 0.1, 0.14, d, cyan, 1);
       }
   }
-  for (let i = 0; i < (outside ? 1 : 6); i++) {
+  for (let i = 0; i < (id === "cinema" ? 0 : outside ? 1 : 6); i++) {
     let z = sz + (i * d) / 6;
     box(0, h * 0.86, z, outside ? 40 : w, 0.46, 0.39);
     for (let k = -4; k <= 4; k++) {
@@ -601,6 +700,7 @@ function venue(r, count) {
           h * 0.86 - 0.46 - Math.cos(-k * 0.19) * h * 0.425,
           z + 0.43,
         );
+        beams.push({ beam, k, x, y: h * 0.86 - 0.46, length: h * 0.425 });
         scene.add(beam);
       }
     }
@@ -628,10 +728,20 @@ function venue(r, count) {
     }
 }
 function person(x, y, z, base, i) {
+  if (!base) {
+    add(
+      new T.CircleGeometry(0.36, 8).rotateX(-Math.PI / 2).scale(0.77, 1, 1.4),
+      x,
+      0.008,
+      z,
+      0x21172c,
+    );
+    dancer = [0.1 + random(x + z) * 6.28, y, 0];
+  }
   const col = [0x342057, 0x222141, 0x82324f, 0x245066, 0x24172d][i % 5];
-  add(new T.DodecahedronGeometry(0.137), x, y, z, 0x71434c);
+  add(new T.IcosahedronGeometry(0.137), x, y, z, 0x71434c);
   add(
-    new T.DodecahedronGeometry(0.142),
+    new T.IcosahedronGeometry(0.142),
     x,
     y + 0.054,
     z + 0.01,
@@ -640,8 +750,10 @@ function person(x, y, z, base, i) {
   add(new T.CylinderGeometry(0.217, 0.146, 0.56, 6), x, y - 0.414, z, col);
   if (base === 0)
     for (let side of sides) {
+      dancer[2] = 0;
       box(x + side * 0.093, (y - 0.66) / 2, z, 0.149, y - 0.66, 0.17, black);
-      const raised = i % 7 === 1;
+      const raised = i % 5 === 1;
+      dancer[2] = raised ? side : 0;
       add(
         new T.BoxGeometry(0.091, 0.549, 0.117).rotateZ(
           side * (raised ? -0.42 : 0.18),
@@ -652,7 +764,32 @@ function person(x, y, z, base, i) {
         col,
       );
     }
+  dancer = null;
 }
+// Render the final camera and music state only once per animation frame.
+let dirty = false;
+window.flushScene = () => {
+  if (!dirty || !scene) return;
+  renderer.render(scene, camera);
+  dirty = false;
+};
+window.pulse = (time, hit, energy) => {
+  rhythm.set(time, hit, energy);
+  for (const { beam, k, x, y, length } of beams) {
+    const a = -k * 0.19 + Math.sin(time * 1.41 + k) * 0.14 * energy;
+    beam.rotation.z = a;
+    beam.position.x = x + Math.sin(a) * length;
+    beam.position.y = y - Math.cos(a) * length;
+    beam.material.opacity = 0.145 + hit * 0.088;
+  }
+  if (
+    beams.length ||
+    theme === themes.studio ||
+    theme === themes.car ||
+    theme === themes.suv
+  )
+    dirty = true;
+};
 window.build = (r, mode, count) => {
   if (scene)
     scene.traverse((o) => {
@@ -662,6 +799,7 @@ window.build = (r, mode, count) => {
     });
   scene = new T.Scene();
   pieces = [];
+  beams = [];
   theme = themes[r.id];
   scene.background = new T.Color(theme[0]);
   const { w, d, h, id } = r;
@@ -696,14 +834,33 @@ window.build = (r, mode, count) => {
   else if (id === "living") home();
   else if (r.auto) vehicle(r);
   else venue(r, count);
-  scene.add(new T.Mesh(mergeGeometries(pieces), material(r)));
+  // Cull distant sections of the audience outside the camera frustum.
+  const chunks = new Map();
+  for (const g of pieces) {
+    const p = g.attributes.position;
+    const key =
+      r.h > 4
+        ? Math.floor((p.getX(0) * 6) / r.w) +
+          ":" +
+          Math.floor((p.getZ(0) * 8) / r.d)
+        : "room";
+    if (!chunks.has(key)) chunks.set(key, []);
+    chunks.get(key).push(g);
+  }
+  const paint = material(r);
+  for (const group of chunks.values()) {
+    const geometry = mergeGeometries(group);
+    geometry.computeBoundingSphere();
+    geometry.boundingSphere.radius += 0.7;
+    scene.add(new T.Mesh(geometry, paint));
+  }
   pieces = null;
 };
 function resize() {
   let { clientWidth: w, clientHeight: h } = canvas;
-  const ratio = Math.min(1, 270 / h, 720 / w);
+  const ratio = Math.min(1, 252 / h, 640 / w);
   renderer.setSize(Math.round(w * ratio), Math.round(h * ratio), false);
-  renderer.getDrawingBufferSize(size);
+
   camera.aspect = w / h;
   camera.fov = Math.max(63, Math.min(103, 112 / camera.aspect));
   camera.updateProjectionMatrix();
@@ -713,7 +870,7 @@ window.look = (x, y, z, yaw, pitch) => {
   pose = [x, y, z, yaw, pitch];
   camera.position.set(x, y, z);
   camera.rotation.set(pitch, -yaw, 0, "YXZ");
-  renderer.render(scene, camera);
+  dirty = true;
 };
 new ResizeObserver(resize).observe(canvas);
 resize();

@@ -125,12 +125,12 @@ function calculate(state, hrir, recording) {
   const surfaces = materials[r.id];
   for (let s = 0; s < 2 && blend < 1; s++) {
     const sx = (2 * s - 1) * span;
-    function path(a, b, c, level, bright, order, extra = 0) {
+    function path(a, b, c, level, bright, order, extra = 0, band = "full") {
       if (!level) return;
       const dx = a - x,
         dy = b - y,
         dz = c - z;
-      const dist = Math.hypot(dx, dy, dz);
+      const dist = Math.max(0.001, Math.hypot(dx, dy, dz));
       const side = dx * Math.cos(yaw) + dz * Math.sin(yaw);
       const front = dx * Math.sin(yaw) - dz * Math.cos(yaw);
       const el = Math.asin(
@@ -164,7 +164,10 @@ function calculate(state, hrir, recording) {
         (profile === "D2" ? 1.1 : 1) *
         (cube ? 0.5 : 0.95);
       // Horizontal toe-in, driver directivity, audience and air absorption.
-      const axis = Math.atan2(-sx, r.seats[0][2] - sz);
+      const axis =
+        r.auto || band === "surround"
+          ? Math.atan2(-a, (r.auto ? c : r.d * 0.56) - c)
+          : Math.atan2(-sx, r.seats[0][2] - sz);
       const cos = Math.cos(Math.atan2(x - a, z - c) - axis);
       const beam = r.auto ? 0.35 : r.h > 4 ? 0.83 : 0.68;
       const offAxis = 1 - beam * (1 - cos) * 0.5;
@@ -179,15 +182,41 @@ function calculate(state, hrir, recording) {
         for (let j = 0; j < 319; j++) {
           const sample = j < 256 ? v[ear * 256 + j] : 0;
           air += alpha * (sample - air);
-          low += 0.18 * (air - low);
-          const value = gain * (low + hf * (air - low));
+          low += (r.auto ? 0.27 : 0.18) * (air - low);
+          // Complementary one-pole split near 2.4 kHz for door and pillar drivers.
+          const value =
+            gain *
+            (band === "woofer"
+              ? low
+              : band === "tweeter"
+                ? hf * (air - low)
+                : low + hf * (air - low));
           out[n + j] += (1 - frac) * value;
           out[n + j + 1] += frac * value;
         }
       }
       mark(n, 320);
     }
-    path(sx, sy, sz, 1, 1, 0);
+    const sign = 2 * s - 1;
+    if (r.auto) {
+      path(sx, sy, sz, 0.97, 1, 0, 0, "woofer");
+      for (const [type, span, height, depth] of r.extra) {
+        if (type === "high")
+          path(sign * span, height, depth, 0.89, 1, 0, 0, "tweeter");
+        else path(sign * span, height, depth, 0.47, 0.68, 0);
+      }
+    } else if (r.id === "cinema") {
+      // Stereo upmix: shared center and delayed, predominantly difference surrounds.
+      path(sx, sy, sz, 0.77, 0.94, 0);
+      for (const [type, width, height, depth] of r.extra) {
+        if (type === "center") path(0, height, depth, 0.22, 0.93, 0);
+        else {
+          const delay = type === "side" ? 5.4 : 7.8;
+          path(sign * width, height, depth, 0.091, 0.8, 0, delay, "surround");
+          path(-sign * width, height, depth, -0.064, 0.8, 0, delay, "surround");
+        }
+      }
+    } else path(sx, sy, sz, 1, 1, 0);
     const mirrors = [
       [-r.w - sx, sy, sz, 0],
       [r.w - sx, sy, sz, 0],
@@ -196,7 +225,7 @@ function calculate(state, hrir, recording) {
       [sx, -sy, sz, 3],
       [sx, 2 * r.h - sy, sz, 4],
     ];
-    const crowd = 1 - people * 0.53;
+    const crowd = (1 - people * 0.53) * (r.auto ? 0.62 : 1);
     for (let i = 0; i < 6; i++) {
       const [a, b, c, k] = mirrors[i];
       const [amp, hf] = surfaces[k];

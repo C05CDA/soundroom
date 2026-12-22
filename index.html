@@ -53,8 +53,10 @@
         <small id="num"></small>
         <h1 id="title"></h1>
       </section>
-      <div id="tip">Drag to look around &nbsp; · &nbsp; WASD to move</div>
+      <div id="tip"><kbd>DRAG</kbd> Look &nbsp; <kbd>WASD</kbd> Walk</div>
+      <div id="stick" aria-label="Drag to walk" role="group"><span></span></div>
       <aside>
+        <div class="scope">Floor map <span>+</span></div>
         <canvas
           width="340"
           height="240"
@@ -95,7 +97,7 @@
             max="180"
             value="0"
             aria-label="Head angle"
-          /><button id="reset" title="Reset view and position">↺ Reset</button>
+          /><button id="reset" title="Reset view and position">Reset</button>
         </div>
       </div>
     </article>
@@ -116,6 +118,7 @@
           aria-label="Seek"
         /><time id="duration">0:16</time>
       </div>
+      <div id="meter" aria-hidden="true"></div>
       <label id="volume"
         ><svg width="20" height="20" viewBox="0 0 24 24" fill="white">
           <path d="M2 9h4l6-5v16l-6-5H2z" />
@@ -137,18 +140,21 @@
         mono track. Your files stay on this device.
       </p>
       <p>
-        Choose a space above the scene. Drag to look around. Move with WASD, the
-        arrow keys or the floor map. Double-click the scene to face forward.
+        Choose a space above the scene. Drag to look around. Hold WASD, use the
+        arrow keys or the floor map. On touchscreens, drag the lower-left pad to
+        walk. Double-click the scene to face forward.
       </p>
       <p>
-        Compare listening positions below the scene. Illuminated details mark the
-        selected speakers. Original bypasses the room. Headphone EQ applies to
-        both modes.
+        Compare listening positions below the scene. The map marks main speakers
+        in cyan and additional speakers in amber. Original bypasses the room.
+        Headphone EQ applies to both modes.
       </p>
       <p>
         Audio settings include head profiles, headphone EQ and camera tracking.
         The Studio mix position and Theatre stalls blend measured rooms with a
-        directional model as you move. Speaker responses are estimates.
+        directional model as you move. Speaker responses are estimates. Car and
+        SUV use door speakers and pillar tweeters. Cinema derives center and
+        surround signals from stereo.
       </p>
     </dialog>
     <script src="room.js"></script>

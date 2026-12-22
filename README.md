@@ -4,10 +4,13 @@
 
 Play the demo or load a local mono or stereo file. Audio stays in the browser. Drag to turn, use WASD, arrows or the map to move, and double-click to face forward.
 
+Movement uses continuous acceleration and braking. On touchscreens use the lower-left pad to walk and drag the scene to turn. Floor map and seat changes glide to the selected position. Reduced motion preferences disable automatic glides and music-driven animation. The standing crowds, beams and meters follow the playing track’s bass transients and energy.
+
 ## Listening guide
 
 - Try Studio → Nearfields → Mix position, then Theatre → Stalls. These presets use measured rotating binaural room responses. Use Audio to compare Hybrid against Modeled only.
 - Moving away from those spots or looking up or down blends into a geometric model. All other seats and rooms are simulations. D1 and D2 change the directional filters on modeled paths.
+- In Car and SUV, the front signal splits between door woofers and high-mounted tweeters, with quieter rear door speakers. Cinema uses a stereo-derived center and delayed difference signals in the wall surrounds. This is a stereo upmix, not discrete multichannel decoding.
 - Change monitors in Studio or set the audience density and mono subwoofer level in the larger venues. Adjust late reverb separately.
 - Select an optional headphone EQ preset in Audio. It affects both Original and Room. Keep it off if using separate headphone correction.
 - Optional head tracking downloads MediaPipe and a face model, then requests camera access. Look straight ahead when starting. Recenter or stop in Audio. The camera stops when the page is hidden. Video frames stay local.

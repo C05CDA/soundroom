@@ -133,3 +133,17 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) stopCamera();
 });
 window.addEventListener("pagehide", () => stopCamera());
+
+for (const slider of document.querySelectorAll(
+  "input[type=range]:not(#seek)",
+)) {
+  const paint = () =>
+    slider.style.setProperty(
+      "--fill",
+      (100 * (slider.valueAsNumber - Number(slider.min || 0))) /
+        (Number(slider.max || 100) - Number(slider.min || 0)) +
+        "%",
+    );
+  slider.addEventListener("input", paint);
+  paint();
+}

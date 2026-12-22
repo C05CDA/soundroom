@@ -85,8 +85,8 @@ const rooms = [
     17,
     26,
     8,
-    5.9,
-    3.1,
+    4.65,
+    3.8,
     2.4,
     4,
     -2,
@@ -219,6 +219,27 @@ const rooms = [
     auto: ["car", "suv"].includes(id),
   }),
 );
+// Keep the scene, floor plan and acoustic worker on the same coordinates.
+for (const space of rooms) {
+  const { w, d, auto, id } = space;
+  space.extra = [];
+  if (auto) {
+    space.span = w / 2 - 0.155;
+    space.sy = id === "suv" ? 0.54 : 0.45;
+    space.sz = 1.41;
+    space.extra.push(
+      ["rear", space.span, space.sy, 2.52],
+      ["high", w / 2 - 0.14, 1.04, 1.09],
+    );
+  }
+  if (id === "cinema") {
+    space.extra.push(["center", 0, space.sy, space.sz]);
+    for (let i = 0; i < 5; i++)
+      space.extra.push(["side", w / 2 - 0.35, 3.55 + i * 0.43, 6 + i * 4]);
+    for (let offset of [2.4, 6.1])
+      space.extra.push(["back", offset, 5.5, d - 0.35]);
+  }
+}
 let r,
   mode = 0,
   pitch = 0,
@@ -241,19 +262,19 @@ function update() {
       ? 1.19
       : 1.32
     : r.rise
-      ? 1.47 +
-        r.rise * Math.max(0, Math.round(((z - sz - 3) * 12) / (r.d - sz - 5)))
+      ? 1.47 + r.rise * clamp(((z - sz - 3) * 12) / (r.d - sz - 5), 0, 11)
       : r.h > 4
         ? 1.67
         : 1.36;
   look(x, y, z, yaw, pitch);
   $("deg").textContent = Math.round(yaw / rad) + "°";
   $("yaw").value = yaw / rad;
+  $("yaw").style.setProperty("--fill", (yaw / Math.PI + 1) * 50 + "%");
   const distance = Math.hypot(x, z - sz, y - sy);
   $("dist").textContent = distance.toFixed(1) + " m";
   const m = $("map").getContext("2d");
   m.clearRect(0, 0, 340, 240);
-  m.strokeStyle = "#49514f";
+  m.strokeStyle = "#3e3860";
   m.lineWidth = 2;
   for (let i = 0; i <= 6; i++) {
     m.beginPath();
@@ -263,9 +284,17 @@ function update() {
     m.lineTo(338, i * 39 + 2);
     m.stroke();
   }
-  m.fillStyle = "#98dcff";
-  for (let s of [-1, 1])
-    m.fillRect(170 + (s * span * 336) / r.w - 10, (sz * 234) / r.d - 5, 20, 12);
+  for (const [kind, sx, , depth] of [["main", span, sy, sz], ...r.extra]) {
+    const radius = kind === "main" ? 8 : 5;
+    m.fillStyle = kind === "main" ? "#77f5ed" : "#ffb964";
+    for (const sign of [-1, 1])
+      m.fillRect(
+        170 + (sign * sx * 336) / r.w - radius,
+        2 + (depth * 234) / r.d - radius,
+        radius * 2,
+        radius * 2,
+      );
+  }
   m.save();
   m.translate(170 + (x * 336) / r.w, (z * 234) / r.d + 2);
   m.rotate(yaw);
@@ -283,10 +312,21 @@ function update() {
   if (!fx) $("status").textContent = r.name + " • Ready";
   if (fx) spatialize(span, sy, sz, y, distance);
 }
-function choose(n) {
+let destination,
+  vx = 0,
+  vz = 0;
+function choose(n, instant = false) {
   seat = (n + r.seats.length) % r.seats.length;
   $("seat").value = seat;
-  [, x, z] = r.seats[seat];
+  releaseStick();
+  keys.clear();
+  vx = vz = 0;
+  const [, a, b] = r.seats[seat];
+  destination = null;
+  if (instant || reduceMotion.matches) {
+    x = a;
+    z = b;
+  } else destination = [a, b];
   yaw = 0;
   pitch = r.auto ? -0.12 : room === 0 ? -0.085 : 0;
   update();
@@ -324,11 +364,12 @@ function select(n) {
   people = crowd ? $("crowd").value / 100 : 0;
   $("people").textContent = $("crowd").value + "%";
   build(r, mode, people);
-  choose(0);
+  choose(0, true);
 }
 rooms.forEach(({ name }, i) => {
   const btn = document.createElement("button");
   btn.textContent = name;
+  btn.dataset.number = String(i + 1).padStart(2, "0");
   btn.onclick = () => select(i);
   $("rooms").append(btn);
 });
@@ -354,10 +395,10 @@ $("yaw").oninput = (e) => {
   yaw = e.target.value * rad;
   update();
 };
-function move(a, b) {
+function move(a, b, manual = true) {
   x = clamp(a, -r.w * 0.46, r.w * 0.46);
   z = clamp(b, r.auto ? 1.51 : room === 0 ? 2.77 : r.sz + 0.6, r.d * 0.96);
-  $("seat").value = -1;
+  if (manual) $("seat").value = -1;
   update();
 }
 for (const el of [$("map"), $("view")]) {
@@ -372,10 +413,20 @@ for (const el of [$("map"), $("view")]) {
     if (!el.hasPointerCapture(e.pointerId)) return;
     if (el === $("map")) {
       const b = el.getBoundingClientRect();
-      move(
+      destination = [
         ((e.clientX - b.left) / b.width - 0.5) * r.w,
-        ((e.clientY - b.top) / b.height) * r.d,
-      );
+        clamp(
+          ((e.clientY - b.top) / b.height) * r.d,
+          r.auto ? 1.51 : room === 0 ? 2.77 : r.sz + 0.6,
+          r.d * 0.96,
+        ),
+      ];
+      destination[0] = clamp(destination[0], -r.w * 0.46, r.w * 0.46);
+      $("seat").value = -1;
+      if (reduceMotion.matches) {
+        move(...destination);
+        destination = null;
+      }
     } else {
       yaw += 0.005 * (e.clientX - px);
       pitch = clamp(pitch - 0.004 * (e.clientY - py), -1.35, 1.35);
@@ -390,26 +441,120 @@ $("view").ondblclick = () => {
   yaw = pitch = 0;
   update();
 };
-window.onkeydown = (e) => {
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const keys = new Set();
+const stick = $("stick");
+let stickX = 0,
+  stickY = 0;
+function releaseStick() {
+  stickX = stickY = 0;
+  stick.firstElementChild.style.transform = "";
+}
+stick.onpointerdown = (e) => {
+  stick.setPointerCapture(e.pointerId);
+  destination = null;
+  stick.onpointermove(e);
+};
+stick.onpointermove = (e) => {
+  if (!stick.hasPointerCapture(e.pointerId)) return;
+  const b = stick.getBoundingClientRect();
+  const dx = e.clientX - b.left - b.width / 2,
+    dy = e.clientY - b.top - b.height / 2;
+  const length = Math.max(26, Math.hypot(dx, dy));
+  stickX = dx / length;
+  stickY = -dy / length;
+  stick.firstElementChild.style.transform =
+    "translate(" + stickX * 25 + "px," + -stickY * 25 + "px)";
+};
+stick.onlostpointercapture = releaseStick;
+
+const movementKeys = [
+  "w",
+  "a",
+  "s",
+  "d",
+  "arrowup",
+  "arrowdown",
+  "arrowleft",
+  "arrowright",
+];
+window.addEventListener("keydown", (e) => {
+  const k = e.key.toLowerCase();
   if (
-    e.target.matches("input,select") ||
     e.metaKey ||
     e.ctrlKey ||
-    document.querySelector("dialog[open]")
+    e.altKey ||
+    document.querySelector("dialog[open]") ||
+    !movementKeys.includes(k)
   )
     return;
-  const key = e.key.toLowerCase(),
-    a = { a: -1, d: 1, arrowleft: -1, arrowright: 1 }[key] || 0,
-    b = { w: 1, s: -1, arrowup: 1, arrowdown: -1 }[key] || 0;
-  if (a || b) {
-    e.preventDefault();
-    let step = r.d * 0.025;
-    move(
-      x + step * (a * Math.cos(yaw) + b * Math.sin(yaw)),
-      z + step * (a * Math.sin(yaw) - b * Math.cos(yaw)),
+  if (e.target.matches("input,select") && k.startsWith("arrow")) return;
+  e.preventDefault();
+  keys.add(k);
+  destination = null;
+});
+window.addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
+function halt() {
+  releaseStick();
+  keys.clear();
+  vx = vz = 0;
+  destination = null;
+}
+window.addEventListener("blur", halt);
+document.addEventListener("visibilitychange", halt);
+let lastFrame = 0,
+  analyser,
+  lowAvg = 0,
+  hit = 0,
+  energy = 0,
+  lastHit = -1,
+  clock = 0;
+const bins = new Uint8Array(512);
+function animate(time) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.09, (time - lastFrame) / 1000);
+  lastFrame = time;
+  if (document.querySelector("dialog[open]") && keys.size) halt();
+  const down = (a, b) => +(keys.has(a) || keys.has(b));
+  const right = stickX + down("d", "arrowright") - down("a", "arrowleft");
+  const forward = stickY + down("w", "arrowup") - down("s", "arrowdown");
+  const speed =
+    clamp(r.d * 0.102, 0.65, 5.7) / Math.max(1, Math.hypot(right, forward));
+  const ease = 1 - Math.exp(-dt * 13);
+  vx += (speed * (right * Math.cos(yaw) + forward * Math.sin(yaw)) - vx) * ease;
+  vz += (speed * (right * Math.sin(yaw) - forward * Math.cos(yaw)) - vz) * ease;
+  if (destination) {
+    const [a, b] = destination;
+    const f = Math.hypot(a - x, b - z) < 0.003 ? 1 : 1 - Math.exp(-dt * 10);
+    move(x + f * (a - x), z + f * (b - z), false);
+    if (f === 1) destination = null;
+  } else if (Math.hypot(vx, vz) > 0.008) move(x + vx * dt, z + vz * dt);
+  if (source || energy > 0.005 || hit > 0.005) {
+    let level = 0;
+    if (source && analyser) {
+      analyser.getByteFrequencyData(bins);
+      // Detect low-end attacks relative to the recent bass envelope.
+      const low = (bins[1] + bins[2] + bins[3] + bins[4]) / 1020;
+      lowAvg += (low - lowAvg) * (1 - Math.exp(-dt * 4));
+      if (low > 0.18 && low > lowAvg + 0.055 && time - lastHit > 205) {
+        hit = clamp((low - lowAvg) * 5, 0.48, 1);
+        lastHit = time;
+      }
+      for (let j = 1; j < 70; j++) level += bins[j] / (69 * 150);
+      level = Math.min(1, level);
+      clock += dt;
+    } else lowAvg = 0;
+    energy += (level - energy) * (1 - Math.exp(-dt * 9));
+    hit *= Math.exp(-dt * 6.8);
+    if (!reduceMotion.matches) window.pulse(clock, hit, energy);
+    $("meter").style.setProperty(
+      "--level",
+      Math.round(10 * Math.min(1, energy * 0.75 + hit * 0.44)) * 10 + "%",
     );
   }
-};
+  window.flushScene();
+}
+requestAnimationFrame(animate);
 $("help").onclick = () => document.querySelector("dialog").showModal();
 for (const id of ["dry", "wet"])
   $(id).onclick = () => {
@@ -489,6 +634,13 @@ function play() {
   source = ctx.createBufferSource();
   source.buffer = buffer;
   source.loop = true;
+  if (!analyser)
+    analyser = new AnalyserNode(ctx, {
+      fftSize: 1024,
+      smoothingTimeConstant: 0.26,
+      maxDecibels: -6,
+    });
+  source.connect(analyser);
   source.connect(original);
   source.connect(bass);
   start = ctx.currentTime;
@@ -573,12 +725,18 @@ function draw() {
     p = t / buffer.duration;
   $("elapsed").textContent = time(t);
   $("seek").value = p * 1000;
-  wave.width = wave.clientWidth * 2;
-  wave.height = 100;
-  for (let i = 0; i < wave.width; i += 7) {
-    g.fillStyle = i / wave.width < p ? "#9bd9ff" : "#878d89";
+  if (wave.width !== wave.clientWidth * 2 || wave.height !== 100) {
+    wave.width = wave.clientWidth * 2;
+    wave.height = 100;
+  }
+  g.clearRect(0, 0, wave.width, 100);
+  for (let i = 0; i < wave.width; i += 10) {
+    g.fillStyle = i / wave.width < p ? "#77f5ed" : "#797698";
     const h = 4 + 90 * Math.sqrt(levels[Math.floor((i / wave.width) * 500)]);
-    g.fillRect(i, 50 - h / 2, 4, h);
+    for (let k = 0; k < h / 2; k += 8) {
+      g.fillRect(i, 50 + k, 7, 6);
+      g.fillRect(i, 42 - k, 7, 6);
+    }
   }
 }
 select(0);
