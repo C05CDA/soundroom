@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <link rel="icon" href="data:,">
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Soundroom — Mix referencing</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Soundroom — Headphone mix reference</title>
+    <link rel="icon" href="data:," />
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
@@ -14,52 +14,76 @@
           width="35"
           height="32"
           viewBox="0 0 35 32"
-          stroke="#ff5923"
-          stroke-width="4"
+          stroke="currentColor"
+          stroke-width="3"
           stroke-linecap="round"
         >
           <path d="M3 13v8M10 7v19M17 3v26M24 7v16M31 11v6" /></svg
         >Soundroom</strong
       >
-      <nav>
+      <div class="toggle">
         <button id="dry">Original</button
         ><button id="wet" class="active">Room</button>
-      </nav>
-      <button id="help">ⓘ &nbsp; How to use</button>
+      </div>
+      <button id="help">How to use &nbsp; ⓘ</button>
     </header>
+    <nav id="rooms"></nav>
     <main>
       <canvas
         id="view"
         tabindex="0"
-        aria-label="Listening position. Click or use arrow keys to move."
+        aria-label="Drag to look around or use arrow keys to walk"
       ></canvas>
       <section>
-        <small>ENVIRONMENT &nbsp; / &nbsp; <b id="num"></b></small>
+        <small id="num"></small>
         <h1 id="title"></h1>
-        <p id="desc"></p>
-        <div class="row">
-          <button id="prev" aria-label="Previous room">←</button
-          ><button id="next" aria-label="Next room">→</button>
-        </div>
       </section>
+      <div id="tip">Drag to look around &nbsp; · &nbsp; WASD to move</div>
       <aside>
-        <small>LISTENER</small
-        ><label>Head angle <output id="deg">0°</output></label
-        ><input
-          id="yaw"
-          type="range"
-          min="-90"
-          max="90"
-          value="0"
-          aria-label="Head angle"
-        /><button id="reset">↺ &nbsp; Reset position</button>
+        <canvas
+          width="340"
+          height="240"
+          id="map"
+          aria-label="Drag to reposition listener"
+        ></canvas>
+        <div><span id="dist"></span><span id="deg"></span></div>
       </aside>
-      <div id="tip"><span>✥</span> Drag the listener to move</div>
-      <div class="row" id="camera">
-        <button id="left" aria-label="Rotate view left">↶</button
-        ><button id="right" aria-label="Rotate view right">↷</button>
-      </div>
     </main>
+    <article>
+      <div>
+        <small>Listening position</small>
+        <div class="row">
+          <button id="prev" aria-label="Previous position">←</button
+          ><select id="seat" aria-label="Position"></select
+          ><button id="next" aria-label="Next position">→</button>
+        </div>
+      </div>
+      <div>
+        <small id="param"></small>
+        <div class="row">
+          <select id="mode" aria-label="Speaker setup"></select
+          ><input
+            id="crowd"
+            type="range"
+            value="67"
+            aria-label="Crowd"
+          /><output id="people"></output>
+        </div>
+      </div>
+      <div>
+        <small>Head angle</small>
+        <div class="row">
+          <input
+            id="yaw"
+            type="range"
+            min="-180"
+            max="180"
+            value="0"
+            aria-label="Head angle"
+          /><button id="reset" title="Reset view and position">↺ Reset</button>
+        </div>
+      </div>
+    </article>
     <footer>
       <button id="play" aria-label="Play">▶︎</button>
       <div id="track">
@@ -91,21 +115,23 @@
       ><input id="file" type="file" accept="audio/*" hidden />
     </footer>
     <dialog>
-      <form method="dialog"><button style="float: right">✕</button></form>
+      <form method="dialog"><button style="float: right">Close ×</button></form>
       <h2>Listen with headphones</h2>
       <p>
-        Play the demo or load your own audio. Files stay on your device.
-        Playback loops automatically.
+        Start at low volume. Play the looping demo or load a local stereo or
+        mono track. Your files stay on this device.
       </p>
       <p>
-        Use the arrows below the room name to change spaces. Click the floor or
-        drag the orange marker, then turn your head with the slider. The lower
-        arrows rotate the view.
+        Choose a space above the scene. Drag to look around. Move with WASD, the
+        arrow keys or the floor map. Double-click the scene to face forward.
       </p>
       <p>
-        Switch to Original to bypass the simulation. These rooms use approximate
-        speaker EQ, stereo panning and synthesized reflections. Keep your volume
-        low when comparing.
+        Compare listening positions below the scene. Blue outlines mark the
+        selected speakers. Switch to Original for unprocessed stereo.
+      </p>
+      <p>
+        Rooms use simulated reflections and your browser’s binaural filters.
+        Speaker responses are estimates.
       </p>
     </dialog>
     <script src="room.js"></script>
