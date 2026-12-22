@@ -387,3 +387,83 @@ dialog::backdrop {
   border-right: 0;
   margin-left: 3px;
 }
+.tools,
+#sound {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#sound,
+#settings button {
+  background: #292e2d;
+}
+#settings {
+  width: min(480px, 95vw);
+  max-height: 90svh;
+  overscroll-behavior: contain;
+}
+#settings h2 {
+  margin: 4px 0;
+}
+#settings p {
+  color: var(--gray);
+  font-size: 13px;
+  margin: 6px 0 16px;
+}
+#settings label {
+  margin-top: 14px;
+  display: block;
+}
+#settings select {
+  display: block;
+  margin-top: 6px;
+}
+#settings input {
+  display: block;
+  margin: 14px 0 20px;
+}
+#settings output {
+  float: right;
+}
+#settings #status,
+#settings output,
+#settings a {
+  color: var(--blue);
+}
+#settings [hidden] {
+  display: none;
+}
+#settings h3 {
+  border-top: 1px solid var(--edge);
+  padding-top: 16px;
+}
+#center {
+  margin-left: 8px;
+}
+#stopCamera {
+  position: absolute;
+  top: 5%;
+  right: 3vw;
+  z-index: 2;
+  background: #202524;
+  color: #ffb299;
+}
+@media (max-width: 850px) {
+  #sound span {
+    display: none;
+  }
+  #sound {
+    padding: 6px;
+  }
+  .tools {
+    gap: 4px;
+  }
+}
+@media (max-width: 395px) {
+  header strong svg {
+    display: none;
+  }
+  .toggle button {
+    padding: 6px;
+  }
+}

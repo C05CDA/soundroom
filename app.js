@@ -15,7 +15,6 @@ let room = 0,
   fx,
   bass,
   treble,
-  channels,
   initializing;
 // Dimensions in metres. The front wall is z = 0.
 const rooms = [
@@ -280,6 +279,8 @@ function update() {
   m.arc(0, 0, 10, 0, Math.PI * 2);
   m.fill();
   m.restore();
+  $("subRow").hidden = r.h <= 4;
+  if (!fx) $("status").textContent = r.name + " • Ready";
   if (fx) spatialize(span, sy, sz, y, distance);
 }
 function choose(n) {
@@ -394,7 +395,7 @@ window.onkeydown = (e) => {
     e.target.matches("input,select") ||
     e.metaKey ||
     e.ctrlKey ||
-    document.querySelector("dialog").open
+    document.querySelector("dialog[open]")
   )
     return;
   const key = e.key.toLowerCase(),
@@ -471,173 +472,6 @@ function demo() {
   }
   return b;
 }
-async function init() {
-  ctx = new AudioContext();
-  await ctx.resume();
-  await ctx.audioWorklet.addModule("worklet.js");
-  const module = await WebAssembly.compile(
-    await (await fetch("engine.wasm")).arrayBuffer(),
-  );
-  fx = new AudioWorkletNode(ctx, "room", {
-    processorOptions: module,
-    outputChannelCount: [2],
-  });
-  master = ctx.createGain();
-  const guard = new DynamicsCompressorNode(ctx, {
-    threshold: -1,
-    knee: 0,
-    ratio: 20,
-    attack: 0.001,
-    release: 0.12,
-  });
-  master.connect(guard).connect(ctx.destination);
-  $("vol").oninput = () =>
-    master.gain.setTargetAtTime($("vol").value / 100, ctx.currentTime, 0.01);
-  $("vol").oninput();
-  original = ctx.createGain();
-  processed = ctx.createGain();
-  original.gain.value = +bypass;
-  original.connect(master);
-  processed.connect(master);
-  bass = new BiquadFilterNode(ctx, { type: "lowshelf", frequency: 180 });
-  treble = new BiquadFilterNode(ctx, { type: "highshelf", frequency: 3800 });
-  filter = new BiquadFilterNode(ctx, { type: "peaking", Q: 1.35 });
-  cut = new BiquadFilterNode(ctx, { type: "highpass", Q: 0.65 });
-  const split = ctx.createChannelSplitter(2);
-  bass.connect(treble).connect(filter).connect(cut).connect(split);
-  late = ctx.createGain();
-  fx.connect(late).connect(processed);
-  channels = [0, 1].map((i) => {
-    const bus = ctx.createGain();
-    const feeds = [0, 1].map((j) => {
-      const level = ctx.createGain();
-      split.connect(level, j);
-      level.connect(bus);
-      return level;
-    });
-    const paths = Array.from({ length: 7 }, (_, k) => {
-      const gain = ctx.createGain();
-      const air = new BiquadFilterNode(ctx, { type: "lowpass", Q: 0.6 });
-      const pan = k
-        ? ctx.createStereoPanner()
-        : new PannerNode(ctx, { panningModel: "HRTF", rolloffFactor: 0 });
-      const delay = distanceDelay(bus, air);
-      air.connect(gain).connect(pan).connect(processed);
-      if (!k) pan.connect(fx);
-      return { delay, gain, air, pan };
-    });
-    return { feeds, paths };
-  });
-  update();
-}
-// Crossfade two propagation times to avoid pitch sweeps on seat changes.
-function distanceDelay(input, output) {
-  const taps = [0, 1].map(() => {
-    const tap = ctx.createDelay(),
-      volume = ctx.createGain();
-    volume.gain.value = 0;
-    input.connect(tap).connect(volume).connect(output);
-    return { tap, g: volume.gain };
-  });
-  let active = 0,
-    previous = -1;
-  return (seconds) => {
-    if (Math.abs(seconds - previous) < 0.000001) return;
-    previous = seconds;
-    const t = ctx.currentTime;
-    active = 1 - active;
-    taps[active].tap.delayTime.setValueAtTime(seconds, t);
-    taps.forEach(({ g }, i) => {
-      const current = g.value;
-      g.cancelScheduledValues(t);
-      g.setValueAtTime(current, t);
-      g.linearRampToValueAtTime(+(i === active), t + 0.019);
-    });
-  };
-}
-function spatialize(span, sy, sz, y, distance) {
-  const set = (param, v) => param.setTargetAtTime(v, ctx.currentTime, 0.022);
-  const mono = room === 0 ? mode === 2 : mode === 1;
-  const cube = room === 0 && mono,
-    main = room === 0 && mode === 1;
-  const boundary =
-    Math.exp(-(r.w / 2 - Math.abs(x)) / 0.7) + Math.exp(-(r.d - z) / 0.9);
-  const low =
-    r.low +
-    (main ? 3 : cube ? -10 : room !== 0 && mode === 2 ? 5 : 0) +
-    boundary * 2.7;
-  set(original.gain, bypass ? 1 : 0);
-  set(processed.gain, bypass ? 0 : Math.pow(10, -Math.max(low, 0) / 34));
-  set(bass.gain, low);
-  set(bass.frequency, r.auto ? 114 : 154);
-  set(treble.gain, r.high - people * 3 - (cube ? 4 : 0));
-  set(filter.frequency, r.auto ? 285 : cube ? 1350 : r.h > 4 ? 390 : 172);
-  set(filter.gain, r.auto ? 3.5 : cube ? 4 : r.h > 4 ? -2 : boundary * 2);
-  set(
-    cut.frequency,
-    cube ? 164 : main ? 27 : r.auto ? 62 : room === 0 ? 51 : 32,
-  );
-  const rt = r.rt * (1 - 0.46 * people);
-  const size = clamp(r.d * 0.0022, 0.005, 0.051);
-  const decay = Math.min(0.94, Math.pow(0.001, (size * 1.35) / rt));
-  fx.port.postMessage([
-    Math.round(size * ctx.sampleRate),
-    decay,
-    0.72 - people * 0.38 - (r.auto ? 0.16 : 0),
-    1,
-  ]);
-  set(
-    late.gain,
-    r.reflect * (1 - 0.45 * people) * Math.min(1.7, 0.74 + distance / r.d),
-  );
-  const reference = Math.hypot(span, r.seats[0][2] - sz, sy - y);
-  channels.forEach(({ feeds, paths }, i) => {
-    feeds.forEach((g, j) => set(g.gain, mono ? 0.5 : +(i === j)));
-    const sx = (2 * i - 1) * span;
-    // Image sources for both side walls, front, rear, floor and ceiling.
-    const images = [
-      [sx, sy, sz],
-      [-r.w - sx, sy, sz],
-      [r.w - sx, sy, sz],
-      [sx, sy, -sz],
-      [sx, sy, 2 * r.d - sz],
-      [sx, -sy, sz],
-      [sx, 2 * r.h - sy, sz],
-    ];
-    paths.forEach(({ delay, gain, air, pan }, k) => {
-      const [a, b, c] = images[k],
-        dx = a - x,
-        dy = b - y,
-        dz = c - z;
-      const dist = Math.hypot(dx, dy, dz);
-      const side = dx * Math.cos(yaw) + dz * Math.sin(yaw);
-      const front = dx * Math.sin(yaw) - dz * Math.cos(yaw);
-      const absorption =
-        room === 5 && k !== 5
-          ? 0
-          : r.reflect * (1 - people * 0.58) * (k === 5 ? 0.52 : 0.7);
-      const level = Math.min(
-        1.45,
-        Math.pow((reference + 0.45) / (dist + 0.45), 0.78),
-      );
-      delay(dist / 343);
-      set(gain.gain, level * (k ? absorption * 0.68 : 1) * (cube ? 0.4 : 0.67));
-      set(
-        air.frequency,
-        Math.min(
-          ctx.sampleRate * 0.46,
-          (k ? 8400 - people * 4000 : cube ? 7700 : 22000) / (1 + dist * 0.021),
-        ),
-      );
-      if (k) set(pan.pan, side / dist);
-      else {
-        set(pan.positionX, side);
-        set(pan.positionY, dy * Math.cos(pitch) - front * Math.sin(pitch));
-        set(pan.positionZ, -front * Math.cos(pitch) - dy * Math.sin(pitch));
-      }
-    });
-  });
-}
 function now() {
   return source ? (ctx.currentTime - start + offset) % buffer.duration : offset;
 }
@@ -663,7 +497,16 @@ function play() {
   $("play").ariaLabel = "Pause";
 }
 async function ready() {
-  initializing ??= init();
+  if (!initializing) {
+    $("play").disabled = true;
+    $("play").ariaLabel = "Loading audio";
+    $("play").textContent = "…";
+    initializing = init().finally(() => {
+      $("play").disabled = false;
+      $("play").ariaLabel = "Play";
+      $("play").textContent = "▶︎";
+    });
+  }
   await initializing;
   await ctx.resume();
 }

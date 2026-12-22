@@ -1,21 +1,27 @@
 # Soundroom
 
-[Open Soundroom](https://c05cda.github.io/soundroom/) in a browser with WebGL 2 and AudioWorklet support. Use headphones at a comfortable volume.
+[Open Soundroom](https://c05cda.github.io/soundroom/) in a modern browser with WebGL 2, AudioWorklet, WebAssembly and 48 kHz audio support. Use headphones at a comfortable volume. Disable extra surround processing for the most predictable results.
 
-Play the demo or load a local mono or stereo file. Audio stays in the browser. Choose a room, drag the view to turn, and use the floor map, arrow keys or WASD to move. Double-click to face forward. Select Original to compare with the source stereo signal.
+Play the demo or load a local mono or stereo file. Audio stays in the browser. Drag to turn, use WASD, arrows or the map to move, and double-click to face forward.
 
-- Studio offers nearfields, main monitors and a mono cube.
-- Club, Theatre, Cinema, Arena and Festival have adjustable audience density and absorption.
-- Car, SUV and Living room offer stereo, mono and bass boost.
+## Listening guide
+
+- Try Studio → Nearfields → Mix position, then Theatre → Stalls. These presets use measured rotating binaural room responses. Use Audio to compare Hybrid against Modeled only.
+- Moving away from those spots or looking up or down blends into a geometric model. All other seats and rooms are simulations. D1 and D2 change the directional filters on modeled paths.
+- Change monitors in Studio or set the audience density and mono subwoofer level in the larger venues. Adjust late reverb separately.
+- Select an optional headphone EQ preset in Audio. It affects both Original and Room. Keep it off if using separate headphone correction.
+- Optional head tracking downloads MediaPipe and a face model, then requests camera access. Look straight ahead when starting. Recenter or stop in Audio. The camera stops when the page is hidden. Video frames stay local.
 
 ## Signal path
 
-Each preset defines dimensions, listener positions, speakers and a frequency response. Direct paths use browser HRTF panners. Six first-order image sources per speaker model early reflections with distance-dependent filtering, delays and stereo panning. An eight-line WebAssembly feedback delay network adds diffuse decay. The outdoor preset suppresses wall and ceiling reflections. Both comparison modes share the output volume and peak protection.
+A worker interpolates measured responses and constructs two speaker-to-ear pairs from image sources, including first and perpendicular second reflections, surface losses, directivity, audience and distance filtering. Each model uses nine axial room modes where applicable. Large venues use a mono bass crossover. A WebAssembly overlap-save convolver processes sparse 128-sample partitions in an AudioWorklet. The processor crossfades filter banks over eight blocks using shared input history.
 
-These are simulations. The presets use estimated acoustic parameters, generic head-related filters and simplified geometry. The renderer does not model collisions or acoustic occlusion by individual objects.
+Measured rooms use the first 128 ms of the rotating response and a fixed true-stereo convolution tail. Modeled rooms use a damped eight-line feedback delay network. The output shares headphone correction and peak protection. These are listening references with approximate dimensions, speaker responses, crossover and material parameters. The visual rooms are illustrative. Individual ears, headsets and physical speaker levels are not calibrated. Camera tracking estimates rotation only.
+
+See [data sources and licenses](acoustics/NOTICE.md).
 
 ## Development
 
 Serve the checked-in assets with `python3 -m http.server 8000` and open http://localhost:8000. Remote hosts require HTTPS.
 
-Run `npm ci`, then `npm run build` to compile scene.js and engine.ts. Run `node test.mjs` to check the WebAssembly impulse response. Commit room.js and engine.wasm with their sources. GitHub Pages serves the root of gh-pages.
+Run `npm ci`, then `npm run build` to compile scene.js and engine.ts. Run `node test.mjs` to check decay, stereo routing and convolution boundaries. Commit room.js and engine.wasm with their sources. GitHub Pages serves the root of gh-pages.

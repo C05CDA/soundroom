@@ -25,10 +25,25 @@
         <button id="dry">Original</button
         ><button id="wet" class="active">Room</button>
       </div>
-      <button id="help">How to use &nbsp; ⓘ</button>
+      <div class="tools">
+        <button id="sound" aria-label="Audio settings">
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+          >
+            <path d="M5 2v20M12 2v20M19 2v20" />
+            <path stroke-width="5" d="M5 6v5M12 14v5M19 5v5" /></svg
+          ><span>Audio</span></button
+        ><button id="help">How to use &nbsp; ⓘ</button>
+      </div>
     </header>
     <nav id="rooms"></nav>
     <main>
+      <button hidden id="stopCamera">● Stop tracking</button>
       <canvas
         id="view"
         tabindex="0"
@@ -127,14 +142,68 @@
       </p>
       <p>
         Compare listening positions below the scene. Blue outlines mark the
-        selected speakers. Switch to Original for unprocessed stereo.
+        selected speakers. Original bypasses the room. Headphone EQ applies to
+        both modes.
       </p>
       <p>
-        Rooms use simulated reflections and your browser’s binaural filters.
-        Speaker responses are estimates.
+        Audio settings include head profiles, headphone EQ and camera tracking.
+        The Studio mix position and Theatre stalls blend measured rooms with a
+        directional model as you move. Speaker responses are estimates.
       </p>
     </dialog>
     <script src="room.js"></script>
+    <dialog id="settings">
+      <form method="dialog"><button style="float: right">Done ×</button></form>
+      <h2>Audio settings</h2>
+      <p id="status" role="status">Ready</p>
+      <label
+        >Room processing<select id="rendering">
+          <option value="hybrid">Hybrid · measured + modeled</option>
+          <option value="model">Modeled only</option>
+        </select></label
+      >
+      <label
+        >Head profile<select id="head">
+          <option>D1</option>
+          <option>D2</option>
+        </select></label
+      >
+      <p>
+        Hybrid uses measured sound at Studio → Nearfields → Mix position and
+        Theatre → Stalls. The head profile shapes the modeled paths as you move
+        away.
+      </p>
+      <label
+        >Headphone correction<select id="headphones">
+          <option value="">Off</option>
+        </select></label
+      >
+      <p>
+        Applies to both Original and Room. Leave off if your headphones already
+        use correction.
+      </p>
+      <label
+        >Late reverb <output id="wetValue">100%</output
+        ><input type="range" id="ambience" min="0" max="160" value="100"
+      /></label>
+      <label id="subRow"
+        >Mono subwoofer <output id="subValue">100%</output
+        ><input type="range" id="sub" min="0" max="150" value="100"
+      /></label>
+      <h3>Head tracking</h3>
+      <p>
+        Face the camera, then start. Tracking loads MediaPipe from jsDelivr and
+        Google. Video stays on this device. Switching tabs stops the camera.
+      </p>
+      <button id="trackHead">Start camera</button
+      ><button id="center" disabled>Recenter</button>
+      <p id="tracking" role="status">Off</p>
+      <a href="acoustics/NOTICE.md" target="_blank" rel="noopener"
+        >Recording and EQ credits ↗</a
+      >
+    </dialog>
+    <script src="audio.js"></script>
     <script src="app.js"></script>
+    <script src="settings.js"></script>
   </body>
 </html>
