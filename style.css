@@ -467,3 +467,81 @@ dialog::backdrop {
     padding: 6px;
   }
 }
+@font-face {
+  font-family: Chakra;
+  src: url(display.woff2) format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+#view {
+  image-rendering: pixelated;
+}
+main:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at center, transparent 50%, #05041d55),
+    repeating-linear-gradient(transparent 0 2px, #0b08271c 2px 3px);
+}
+section,
+#tip,
+aside {
+  z-index: 1;
+}
+h1,
+header strong {
+  font-family: Chakra, monospace;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+}
+h1 {
+  text-transform: uppercase;
+  text-shadow: 3px 3px #241835;
+}
+:root {
+  --blue: #77f5ed;
+  --edge: #36354c;
+  --gray: #aaa9c3;
+}
+body {
+  background: #12111f;
+}
+article,
+.toggle,
+option,
+dialog {
+  background: #1b192c;
+}
+nav .active {
+  background: linear-gradient(transparent, #77f5ed18);
+}
+aside,
+#tip {
+  background: #110f23e6;
+  border-radius: 3px;
+}
+section {
+  background: none;
+}
+#tip,
+small {
+  font-family: monospace;
+}
+#sound,
+#upload,
+#settings button {
+  background: #322e4b;
+}
+.row button,
+select,
+aside {
+  border-color: #53506a;
+}
+.row button,
+button,
+select,
+.toggle {
+  border-radius: 3px;
+}

@@ -1,334 +1,709 @@
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-
 const canvas = document.getElementById("view");
-const renderer = new T.WebGLRenderer({ canvas, antialias: true });
-const camera = new T.PerspectiveCamera(64, 1, 0.025, 400);
-const ink = 0x9b9e99,
-  faint = 0x525754,
-  accent = 0x88d6ff,
-  paper = 0x161918;
-let scene, lines, faces, pose;
-function line(a, b, color = faint) {
-  if (!lines.has(color)) lines.set(color, []);
-  lines.get(color).push(...a, ...b);
+const renderer = new T.WebGLRenderer({ canvas });
+const camera = new T.PerspectiveCamera(64, 1, 0.022, 400);
+const size = new T.Vector2();
+const sides = [-1, 1],
+  black = 0x141326,
+  steel = 0x484966,
+  ivory = 0xffecd4,
+  cyan = 0x67faff,
+  amber = 0xff963d,
+  pink = 0xff4479;
+let scene, pieces, pose, theme;
+const random = (n) => Math.abs(Math.sin(n * 134.349) * 6571) % 1;
+const themes = {
+  studio: [0x302343, 0xff945d, 0x7755ff],
+  club: [0x480e3a, 0xff1857, 0x6330ff],
+  arena: [0x141c53, 0x2ccfff, 0x5050ff],
+  cinema: [0x261531, 0xff3769, 0x9c5eff],
+  theatre: [0x42142f, 0xffb03e, 0xfc2449],
+  festival: [0xff905d, 0xff4890, 0x412cdd],
+  car: [0x130f35, cyan, pink],
+  suv: [0x1d2549, amber, cyan],
+  living: [0x442034, 0xffae52, 0xc35779],
+};
+function rgb(c) {
+  return new T.Vector3(
+    (c >> 16) / 255,
+    ((c >> 8) & 255) / 255,
+    (c & 255) / 255,
+  );
 }
-function solid(g, x, y, z, c, fill, rotation = 0) {
-  g.rotateY(rotation);
+// Snap projected vertices to a subpixel grid and quantize with ordered dithering.
+function material(r) {
+  return new T.ShaderMaterial({
+    uniforms: {
+      resolution: { value: size },
+      mist: { value: rgb(theme[0]) },
+      depth: { value: r.d },
+      key: { value: rgb(theme[1]) },
+      rim: { value: rgb(theme[2]) },
+      span: { value: r.w },
+    },
+    vertexShader: `
+ uniform vec2 resolution;
+ attribute vec4 paint;
+ varying vec4 pigment; varying vec3 pos; varying vec3 norm;
+ void main(){
+ pos=position;norm=normal;pigment=paint;
+ vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.);
+ if(p.w>.05)p.xy=floor(p.xy/p.w*resolution+.5)/resolution*p.w;
+ gl_Position=p;
+ }`,
+    fragmentShader: `
+ uniform vec3 mist,key,rim;uniform float depth,span;
+ varying vec4 pigment; varying vec3 pos;varying vec3 norm;
+ void main(){
+ vec3 n=normalize(norm);
+ vec3 q=floor(pos*32.);
+ float noise=fract(sin(dot(mod(q,512.),vec3(5.71,7.19,3.54)))*3214.);
+ float t=clamp(pos.x/span+.5,0.,1.);
+ vec3 light=mix(key,rim,t);
+ float bright=.6+.24*n.y+.16*n.z-.1*n.x;
+ vec3 c=pigment.rgb*(bright+.36*light+noise*.115);
+ if(pigment.a>1.5){
+ float seam=step(.024,fract(pos.x*3.))*step(.012,fract(pos.z*.68+floor(pos.x*3.)*.45));
+ c*=.64+.27*seam+.2*fract(q.x*.377);
+ }else if(pigment.a>.5)c=pigment.rgb;
+ else c+=light*.1*max(0.,dot(n,normalize(vec3(-pos.x,.7,1.))));
+ float f=length(pos-cameraPosition)/depth;
+ c=mix(c,mist,clamp(f*f*.65,0.,.86));
+ vec2 p=mod(floor(gl_FragCoord.xy),4.);
+ float d=mod(p.x+2.*p.y,4.)*.25+mod(floor(p.x*.5)+2.*floor(p.y*.5),4.)*.0625;
+ gl_FragColor=vec4(floor(c*31.+d)/31.,1.);
+ }`,
+  });
+}
+function add(g, x, y, z, c, kind = 0, rot = 0) {
+  if (g.index) g = g.toNonIndexed();
+  g.rotateY(rot);
   g.translate(x, y, z);
-  const edges = new T.EdgesGeometry(g, 22);
-  if (!lines.has(c)) lines.set(c, []);
-  lines.get(c).push(...edges.attributes.position.array);
-  if (!faces.has(fill)) faces.set(fill, []);
-  faces.get(fill).push(g.index ? g.toNonIndexed() : g);
+  g.computeVertexNormals();
+  let a = new Float32Array(g.attributes.position.count * 4);
+  const v = [...rgb(c).toArray(), kind];
+  for (let i = 0; i < a.length; i += 4) a.set(v, i);
+  g.setAttribute("paint", new T.BufferAttribute(a, 4));
+  pieces.push(g);
 }
-function box(x, y, z, w, h, d, c = ink, fill = paper, rot = 0) {
-  solid(new T.BoxGeometry(w, h, d), x, y, z, c, fill, rot);
+function box(x, y, z, w, h, d, c = black, k = 0, rot = 0) {
+  add(new T.BoxGeometry(w, h, d), x, y, z, c, k, rot);
 }
-function ring(x, y, z, r, c = ink, depth = 0.014) {
-  solid(
-    new T.CylinderGeometry(r, r, depth, 40).rotateX(Math.PI / 2),
+function disc(x, y, z, r, c, k = 0) {
+  add(
+    new T.CylinderGeometry(r, r, 0.008, 12).rotateX(Math.PI / 2),
     x,
     y,
     z,
     c,
-    paper,
+    k,
   );
 }
-function driver(x, y, z, r, c) {
-  for (const [i, s] of [1, 0.93, 0.8, 0.39, 0.32].entries())
-    ring(x, y, z + 0.016 * i, r * s, i === 2 ? faint : c);
+function driver(x, y, z, r, on) {
+  const colors = [
+    0x090917,
+    0x63627b,
+    0x181525,
+    on ? 0xffbe55 : 0x575576,
+    0x252237,
+    0x100e1a,
+  ];
+  [1, 0.925, 0.86, 0.72, 0.4, 0.32].forEach((a, i) =>
+    disc(x, y, z + i * 0.009, r * a, colors[i]),
+  );
 }
-function monitor(x, y, z, w, active = true) {
-  const c = active ? accent : faint;
-  box(x, y, z - w * 0.36, w, w * 1.52, w * 0.72, c, active ? 0x19262c : paper);
-  box(x, y, z, w * 0.94, w * 1.46, 0.015, c);
-  driver(x, y - w * 0.225, z + 0.02, w * 0.39, c);
-  driver(x, y + w * 0.42, z + 0.02, w * 0.157, c);
-  for (let s of [-1, 1])
-    for (let t of [-1, 1])
-      ring(x + s * w * 0.42, y + t * w * 0.68, z + 0.02, w * 0.018, c);
+function speaker(x, y, z, w, on = true, rot = 0) {
+  const start = pieces.length;
+  box(0, 0, -w * 0.4, w, w * 1.52, w * 0.8, 0x121322);
+  box(0, 0, 0, w * 0.925, w * 1.44, 0.016, 0x35354a);
+  driver(0, -w * 0.205, 0.016, w * 0.392, on);
+  driver(0, w * 0.408, 0.016, w * 0.17, false);
+  box(
+    w * 0.32,
+    -w * 0.65,
+    0.024,
+    w * 0.094,
+    w * 0.032,
+    0.02,
+    on ? cyan : 0x111222,
+    1,
+  );
+  for (let i = start; i < pieces.length; i++)
+    pieces[i].rotateY(rot).translate(x, y, z);
 }
-function hatch(x, y, z, w, h, n) {
-  for (let i = 1; i < n; i++) {
-    let k = i / n;
-    line([x - w / 2, y - h / 2 + k * h, z], [x - w / 2 + k * w, y - h / 2, z]);
-    line([x + w / 2, y + h / 2 - k * h, z], [x + w / 2 - k * w, y + h / 2, z]);
+// Original pixel backgrounds for windows, projection screens and stage panels.
+function panorama(style) {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 128;
+  const g = c.getContext("2d");
+  function rect(x, y, w, h, color) {
+    g.fillStyle = color;
+    g.fillRect(Math.floor(x), Math.floor(y), w, h);
   }
+  const night = ["night", "side", "drive"].includes(style);
+  for (let i = 0; i < 128; i++)
+    rect(
+      0,
+      i,
+      256,
+      1,
+      (night
+        ? ["#080c29", "#161646", "#312968", "#754789", "#db588d", "#ff938a"]
+        : [
+            "#332171",
+            "#673293",
+            "#a74593",
+            "#dc5491",
+            "#fd706c",
+            "#ff9261",
+            "#ffd075",
+          ])[Math.min(night ? 5 : 6, Math.floor(i / 14))],
+    );
+  for (let i = 0; i < 75; i++)
+    rect(256 * random(i), 55 * random(9 + i), 1, 1, "#ffdea3");
+  if (!["side", "hills"].includes(style))
+    for (let y = -23; y <= 23; y++) {
+      let a = Math.floor(Math.sqrt(529 - y * y));
+      if (y < 3 || y % 4 !== 0)
+        rect(
+          128 - a,
+          55 + y,
+          a * 2,
+          1,
+          night ? "#ffe9d9" : y > 9 ? "#ffbc5a" : "#ffe899",
+        );
+    }
+  for (let layer = 0; layer < 3; layer++) {
+    for (let x = 0; x < 256; x++) {
+      let h =
+        80 +
+        layer * 11 +
+        Math.sin(x * 0.057 + layer) * 7 +
+        Math.sin(x * 0.19 + 2 * layer) * 3 +
+        random(x) * 2;
+      rect(x, h, 1, 60, ["#a34886", "#5a3373", "#221941"][layer]);
+    }
+  }
+  if (!["hills", "desert", "highway"].includes(style))
+    for (let j = 0; j < 52; j++) {
+      let x = j * 5,
+        h =
+          13 +
+          Math.floor(random(j + 2) * 57 * Math.min(1, Math.abs(128 - x) / 68)),
+        y = 124 - h;
+      rect(x, y, 8, h + 5, j % 3 ? "#1a1736" : "#342456");
+      rect(x + 7, y, 1, h, "#684398");
+      if (j % 4 === 0) {
+        rect(x + 3, y - 9, 1, 9, "#211736");
+        rect(x + 3, y - 10, 1, 1, "#ff5667");
+      }
+      for (let a = 1; a < 7; a += 2)
+        for (let b = y + 2; b < 123; b += 3)
+          if (random(a + b * j) > 0.59)
+            rect(x + a, b, 1, 1, j % 2 ? "#ffc873" : "#67cfee");
+    }
+  if (style === "night" || style === "desert")
+    for (let j = 0; j < 30; j++) {
+      rect(124 - j * 3, 98 + j, 8 + j * 6, 1, "#17152a");
+      if (j % 9 < 5) rect(128, 98 + j, 2, 1, "#ffdc84");
+    }
+  if (style === "drive" || style === "highway") {
+    for (let i = 0; i < 56; i++) {
+      const radius = 2 + i * 2.9;
+      rect(0, 72 + i, 256, 1, night ? "#382850" : "#9d4342");
+      rect(128 - radius, 72 + i, 2 * radius, 1, "#28233d");
+      for (let s of sides) {
+        rect(128 + s * radius, 72 + i, 2, 1, night ? "#71cbee" : "#ff9b72");
+        if (i % 11 < 6)
+          rect(128 + s * radius * 0.33, 72 + i, 1 + i * 0.03, 1, "#ffc694");
+      }
+    }
+    for (let j = 1; j < 5; j++)
+      for (let s of sides) {
+        const offset = 6 * 2 ** j,
+          x = 128 + s * offset;
+        rect(x, 72 - offset * 0.52, 2, offset * 0.85, "#16152b");
+        rect(
+          x - (s > 0 ? offset * 0.22 : 0),
+          72 - offset * 0.52,
+          offset * 0.22,
+          2,
+          "#ffe0a2",
+        );
+      }
+  }
+  const tex = new T.CanvasTexture(c);
+  tex.colorSpace = T.SRGBColorSpace;
+  tex.magFilter = tex.minFilter = T.NearestFilter;
+  return tex;
 }
-function chair(x, y, z, w) {
-  box(x, y + 0.42 * w, z, w, 0.18 * w, w, ink, 0x202221);
-  box(x, y + 0.8 * w, z + 0.44 * w, w, 1.1 * w, 0.18 * w);
-  for (let s of [-1, 1])
-    box(x + s * w * 0.47, y + 0.36 * w, z, 0.09 * w, 0.72 * w, w);
-}
-function person(x, z, h) {
-  ring(x, h - 0.12, z, 0.114, ink, 0.12);
-  solid(
-    new T.CylinderGeometry(0.18, 0.085, h - 0.3, 9),
-    x,
-    (h - 0.3) / 2,
-    z,
-    0x757a77,
-    paper,
+function panel(x, y, z, w, h, style, rot = 0) {
+  const mesh = new T.Mesh(
+    new T.PlaneGeometry(w, h),
+    new T.MeshBasicMaterial({ map: panorama(style) }),
   );
+  mesh.position.set(x, y, z);
+  mesh.rotation.y = rot;
+  scene.add(mesh);
+}
+function chair(x, y, z, w, c) {
+  box(x, y + 0.43 * w, z, w, 0.23 * w, w, c);
+  box(x, y + 0.84 * w, z + 0.42 * w, w, 1.03 * w, 0.22 * w, c);
+  for (let s of sides)
+    box(x + s * w * 0.475, y + 0.39 * w, z, 0.12 * w, 0.77 * w, w, black);
 }
 function studio(mode) {
-  for (let s of [-1, 1]) {
-    for (let i = 0; i < 32; i++)
-      box(s * (1.55 + i * 0.066), 1.6, 0.12, 0.032, 3.18, 0.12, faint);
-    monitor(s * 2, 1.64, 0.72, 0.95, mode === 1);
-    monitor(s * 1, 1.29, 1.66, 0.47, mode === 0);
-    box(s, 0.46, 1.49, 0.12, 0.92, 0.16);
-    for (let i = 0; i < 5; i++)
-      box(s * 3.48, 1.58, 1 + i * 1.38, 0.26, 2.4, 1.16);
-  }
-  box(0, 1.77, 0.16, 2.85, 1.68, 0.22);
-  box(0, 1.77, 0.29, 2.74, 1.56, 0.04, faint, 0x202423);
-  for (let i = -1; i <= 1; i++)
-    line([i * 0.8 - 0.34, 1.06, 0.32], [i * 0.8 + 0.38, 2.45, 0.32]);
-  monitor(0, 1.12, 1.62, 0.35, mode === 2);
-  box(0, 0.808, 1.99, 4.76, 0.12, 1.28);
-  for (let i = -23; i <= 23; i++) {
-    let x = i * 0.094;
-    box(x, 0.88, 2.02, 0.087, 0.025, 1.12, i % 8 ? faint : ink);
-    line([x, 0.899, 2.1], [x, 0.899, 2.53], ink);
-    box(x, 0.912, 2.3 + 0.16 * Math.sin(i * i), 0.065, 0.026, 0.097);
-    for (let j = 0; j < 4; j++)
-      solid(
-        new T.CylinderGeometry(0.024, 0.024, 0.044, 8),
-        x,
-        0.92,
-        1.57 + j * 0.121,
-        faint,
-        paper,
+  box(0, 1.84, 0.37, 3.46, 1.86, 0.46);
+  panel(0, 1.84, 0.61, 3.25, 1.67, "city");
+  for (let s of sides) {
+    box(s * 0.97, 1.84, 0.64, 0.04, 1.68, 0.04);
+    box(s * 2.65, 1.6, 0.27, 1.9, 3.2, 0.73, 0x512939);
+    for (let j = 0; j < 17; j++)
+      box(s * (1.76 + j * 0.11), 1.6, 0.66, 0.065, 3.2, 0.05, 0xb05a39);
+    box(s * 1.69, 1.8, 0.67, 0.036, 2.1, 0.04, amber, 1);
+    box(s * 2, 1.64, 0.685, 1.16, 1.7, 0.06);
+    speaker(s * 2, 1.64, 0.72, 0.95, mode === 1);
+    speaker(s, 1.29, 1.66, 0.47, mode === 0, -s * 0.44);
+    box(s, 0.47, 1.46, 0.18, 0.94, 0.18);
+    for (let j = 0; j < 6; j++) {
+      box(s * 3.48, 1.58, 0.72 + j * 1.29, 0.31, 2.24, 1.06, 0x342943);
+      box(
+        s * 3.29,
+        2.78,
+        0.72 + j * 1.29,
+        0.05,
+        0.05,
+        1.11,
+        j % 2 ? pink : amber,
+        1,
       );
-  }
-  for (let i = 0; i < 6; i++) box(0, 3.07, 0.6 + i * 1.26, 4.4, 0.15, 1.02);
-  for (let i = -1; i <= 1; i++) chair(i * 1.17, 0, 6.85, 1.12);
-  for (let s of [-1, 1])
-    for (let i = 0; i < 12; i++) {
-      box(s * 2.5, 0.18 + i * 0.26, 7.86, 1.95, 0.05, 0.22);
     }
+    box(s * 1.92, 2.92, 4, 0.065, 0.044, 8, 0xff9659, 1);
+    box(s * 1.51, 0.39, 2.1, 0.84, 0.78, 0.85, 0x292639);
+  }
+  for (let j = 0; j < 7; j++)
+    box(0, 3.04, 0.5 + j * 1.13, 3.56, 0.16, 0.95, 0x412d4d);
+  speaker(0, 1.12, 1.62, 0.35, mode === 2);
+  box(0, 0.78, 2, 4.52, 0.17, 1.29, 0x241d31);
+  for (let s of sides) box(s * 2.31, 0.81, 2, 0.12, 0.19, 1.33, 0xac5836);
+  for (let i = -22; i <= 22; i++) {
+    let x = i * 0.098;
+    box(x, 0.88, 2.02, 0.091, 0.024, 1.12, i % 8 ? 0x4c4a60 : 0x716380);
+    box(x, 0.901, 2.31, 0.013, 0.01, 0.49);
+    box(
+      x,
+      0.916,
+      2.3 + 0.16 * Math.sin(i * i),
+      0.065,
+      0.03,
+      0.095,
+      i % 8 ? ivory : pink,
+    );
+    for (let j = 0; j < 4; j++)
+      add(
+        new T.CylinderGeometry(0.025, 0.025, 0.052, 6),
+        x,
+        0.924,
+        1.57 + j * 0.121,
+        [pink, 0x52badf, amber, black][j],
+      );
+    box(x, 0.906, 2.026, 0.061, 0.014, 0.049, i % 5 ? cyan : amber, 1);
+    if (Math.abs(i) > 2 && Math.abs(i) < 8) {
+      box(x, 0.99, 1.58, 0.1, 0.19, 0.07);
+      for (let j = 0; j < 3 + random(i + 33) * 5; j++)
+        box(
+          x,
+          0.925 + j * 0.021,
+          1.623,
+          0.061,
+          0.011,
+          0.014,
+          j > 5 ? amber : 0x53ffb7,
+          1,
+        );
+    }
+  }
+  for (let i = -1; i <= 1; i++) chair(i * 1.09, 0, 6.85, 1.08, 0x96403f);
+  for (let j = 0; j < 38; j++)
+    box(
+      (j - 19) * 0.17,
+      1.87,
+      7.8,
+      0.153,
+      2.24,
+      0.15 + random(j) * 0.34,
+      0x975139,
+    );
 }
 function home() {
-  box(0, 1.5, 0.11, 2.7, 1.54, 0.15);
-  box(0, 1.5, 0.2, 2.61, 1.45, 0.02, faint, 0x202423);
-  box(0, 0.4, 0.44, 3.22, 0.8, 0.76);
-  for (let i = -2; i <= 2; i++)
-    box(i * 0.62, 0.4, 0.83, 0.58, 0.7, 0.04, faint);
-  for (let s of [-1, 1]) {
-    monitor(1.95 * s, 1.07, 0.75, 0.49);
-    box(1.95 * s, 0.35, 0.54, 0.49, 0.7, 0.41);
-    box(s * 2.84, 1.6, 3, 0.12, 2.2, 3.8);
-    for (let j = 0; j < 14; j++)
-      box(s * 2.74, 1.6, 1.1 + j * 0.29, 0.09, 2.16, 0.038, faint);
+  box(0, 1.56, 0.13, 2.95, 1.7, 0.32);
+  panel(0, 1.56, 0.31, 2.78, 1.53, "desert");
+  box(0, 0.33, 0.46, 3.21, 0.66, 0.88, 0x633138);
+  for (let i = -2; i <= 2; i++) {
+    box(i * 0.62, 0.34, 0.92, 0.59, 0.56, 0.05, 0xb56545);
+    box(i * 0.62, 0.49, 0.96, 0.16, 0.03, 0.04);
   }
-  for (let i = -1; i <= 1; i++) chair(i * 1.08, 0, 4.95, 1.05);
-  box(0, 0.44, 3, 2, 0.08, 0.84);
-  for (let s of [-1, 1]) box(0.86 * s, 0.22, 3, 0.08, 0.44, 0.74);
+  for (let s of sides) {
+    speaker(1.95 * s, 1.07, 0.75, 0.49, true, -s * 0.36);
+    box(s * 1.9, 0.35, 0.55, 0.44, 0.7, 0.41, 0x50293b);
+    panel(s * 2.89, 1.58, 3, 3.2, 2.16, "side", (-s * Math.PI) / 2);
+    for (let i = 0; i < 9; i++)
+      box(
+        s * 2.75,
+        1.47,
+        1.17 + i * 0.117,
+        0.18,
+        2.87,
+        0.091,
+        i % 2 ? 0xa73a58 : 0x792844,
+      );
+    box(s * 2.57, 0.82, 1, 0.045, 1.64, 0.045);
+    add(
+      new T.CylinderGeometry(0.2, 0.34, 0.44, 9),
+      s * 2.57,
+      1.72,
+      1,
+      0xffb55e,
+      1,
+    );
+  }
+  for (let i = -1; i <= 1; i++) chair(i * 1.08, 0, 4.95, 1.05, 0x427b79);
+  box(0, 0.04, 3.3, 4, 0.05, 2.62, 0x922c52);
+  box(0, 0.44, 3, 2, 0.08, 0.84, 0xbd6e41);
+  for (let s of sides) box(0.86 * s, 0.22, 3, 0.08, 0.44, 0.74, 0x492c30);
 }
-function vehicle(W, D, H) {
-  box(0, 0.66, 0.48, W, 1.04, 0.94);
-  box(0, 0.94, 0.98, 0.44, 0.33, 0.06);
-  for (let i = 0; i < 6; i++) ring(-0.15 + i * 0.06, 0.84, 1.02, 0.016);
-  for (let s of [-1, 1]) {
-    monitor(s * 0.72, 0.85, 0.98, 0.2);
+function vehicle(r) {
+  const { w, d, h, span, sy, sz } = r;
+  const leather = r.id === "car" ? 0x343451 : 0x805444;
+  panel(-0.46, 1.53, -1.4, 6.6, 2.88, r.id === "car" ? "drive" : "highway");
+  panel(0, 1.5, d + 0.85, 6, 3, "night", Math.PI);
+  box(0, 0.5, 0.4, w, 0.996, 1.12, leather);
+  box(0, 0.69, 0.97, w, 0.035, 0.02, theme[1], 1);
+  box(0, 0.85, 0.98, 0.46, 0.31, 0.06);
+  for (let i = 0; i < 15; i++)
+    box(
+      (i - 7) * 0.024,
+      0.876,
+      1.017,
+      0.015,
+      0.025 + 0.082 * random(i),
+      0.01,
+      theme[1],
+      1,
+    );
+  for (let s of sides) {
+    panel(s * w, 0.94, d / 2, 8, 3, "side", (-s * Math.PI) / 2);
+    driver(s * span, sy, sz, 0.114, true);
     for (let j = 0; j < 2; j++) {
       let z = 1.73 + j * 1.05;
-      chair(s * 0.46, 0, z, 0.75);
-      box(s * 0.46, 1.2, z + 0.34, 0.42, 0.3, 0.17);
-      box(s * (W / 2 - 0.06), 0.44, z, 0.12, 0.87, 1);
+      chair(s * 0.46, 0, z, 0.75, leather);
+      box(s * 0.46, 1.16, z + 0.36, 0.43, 0.28, 0.16, leather);
+      box(s * (w / 2 - 0.06), 0.46, z, 0.13, 0.92, 1.16, leather);
+      box(s * (w / 2 - 0.13), 0.79, z, 0.04, 0.03, 0.35, steel);
     }
-    line([(s * W) / 2, 1, 0.4], [(s * W) / 2, H, 1], ink);
     for (let j = 0; j < 3; j++)
-      box(s * (W / 2 - 0.04), H / 2, 1 + j * 1.2, 0.09, H, 0.12);
+      box(s * (w / 2 - 0.06), h / 2, 1 + j * 1.2, 0.11, h, 0.12);
+    box(s * w * 0.47, 0.45, 0.5, 0.15, 0.9, 1, leather);
+    disc(-0.46 + s * 0.115, 0.935, 1, 0.105, black);
+    for (let i = -5; i < 6; i++)
+      disc(
+        -0.46 + s * 0.115 + Math.sin(i * 0.43) * 0.078,
+        0.935 + Math.cos(i * 0.43) * 0.078,
+        1.02,
+        0.007,
+        theme[1],
+        1,
+      );
+    disc(s * 0.17, 0.775, 1.024, 0.027, steel);
   }
-  for (let i = 0; i < 2; i++) ring(-0.46, 1, 1, 0.111 - i * 0.03);
-  solid(new T.TorusGeometry(0.205, 0.021, 8, 48), -0.46, 1, 1.29, ink, paper);
-  ring(-0.46, 1, 1.3, 0.085);
-  for (let a of [0, Math.PI, Math.PI / 2])
-    line(
-      [-0.46, 1, 1.31],
-      [-0.46 + 0.2 * Math.cos(a), 1 - 0.2 * Math.sin(a), 1.31],
-      ink,
+  add(new T.TorusGeometry(0.205, 0.023, 6, 20), -0.46, 0.91, 1.29, black);
+  box(-0.46, 0.91, 1.29, 0.391, 0.052, 0.044, black);
+  box(-0.46, 0.81, 1.29, 0.05, 0.18, 0.044, black);
+  disc(-0.46, 0.91, 1.32, 0.082, 0x35354a);
+  box(-0.46, 0.91, 1.34, 0.057, 0.013, 0.012, theme[1], 1);
+  box(0, h - 0.135, 1, 0.35, 0.1, 0.06);
+  panel(0, h - 0.135, 1.035, 0.328, 0.085, "night");
+}
+function array(x, y, z, scale, n) {
+  for (let j = 0; j < n; j++) {
+    let k = j - (n - 1) / 2,
+      curve = Math.max(-k, 0);
+    let h = y + k * 0.485 * scale,
+      d = z - curve * curve * 0.055 * scale;
+    const first = pieces.length;
+    box(
+      0,
+      0,
+      -0.4 * scale,
+      1.18 * scale,
+      0.475 * scale,
+      0.82 * scale,
+      0x0b0b16,
     );
-  for (let i = 0; i < 22; i++)
-    line([-W / 2, 0.87 + i * 0.012, 0.962], [W / 2, 0.87 + i * 0.012, 0.962]);
-  box(0, H - 0.16, 1, 0.35, 0.1, 0.05);
-  hatch(0, H - 0.16, 1.03, 0.34, 0.1, 18);
+    box(
+      0,
+      0,
+      0.026 * scale,
+      1.11 * scale,
+      0.397 * scale,
+      0.026 * scale,
+      0x333347,
+    );
+    for (let t of sides)
+      disc(t * 0.295 * scale, 0, 0.055 * scale, 0.18 * scale, black);
+    box(0, 0, 0.058 * scale, 0.056 * scale, 0.18 * scale, 0.02, cyan, 1);
+    for (let i = first; i < pieces.length; i++)
+      pieces[i]
+        .rotateX(0.1 + curve * 0.13)
+        .rotateY(-Math.sign(x) * 0.28)
+        .translate(x, h, d);
+  }
 }
 function venue(r, count) {
   const { w, d, h, span, sy, sz, id } = r;
-  const seated = ["theatre", "cinema", "arena"].includes(id),
-    outside = id === "festival";
-  const stage = span * 1.7;
-  box(0, 0.45, sz * 0.5, stage, 0.9, sz);
-  if (id === "cinema" || id === "theatre") {
-    box(0, h * 0.48, 0.18, stage, h * 0.72, 0.24);
-    box(0, h * 0.48, 0.35, stage - 0.45, h * 0.72 - 0.45, 0.05, ink, 0x232524);
-  } else {
-    box(0, 1.5, sz * 0.68, stage * 0.32, 1.18, 1.5);
-    hatch(0, 1.5, sz * 0.68 + 0.76, stage * 0.31, 1.1, 48);
-    for (let i = -2; i <= 2; i++)
-      box(i * stage * 0.06, 2.15, sz * 0.68, 0.55, 0.13, 0.63);
-    for (let i = -8; i <= 8; i++) {
-      const y = 1.3 + 2 * Math.cos(i * 0.68) ** 2;
-      box(i * span * 0.086, 2.38 + y / 2, 0.2, span * 0.061, y, 0.22, ink);
-    }
-  }
-  for (let s of [-1, 1]) {
-    for (let offset of [-0.47, 0.47])
-      line(
-        [s * span + offset, sy + 1.3, sz - 0.1],
-        [s * span + offset, h * 0.86, sz],
-        ink,
+  const seated = !!r.rise,
+    outside = id === "festival",
+    stage = span * 1.73,
+    large = outside || id === "arena";
+  const scale = large ? 1.82 : 1;
+  box(0, 0.55, sz * 0.5, stage, 1.1, sz);
+  if (outside) {
+    for (let j = 0; j < 4; j++)
+      panel(
+        -85 * Math.sin((j * Math.PI) / 2),
+        22,
+        38 - 85 * Math.cos((j * Math.PI) / 2),
+        171,
+        95,
+        j ? "hills" : "desert",
+        (j * Math.PI) / 2,
       );
-    if (id === "theatre") {
-      for (let j = 0; j < 20; j++)
-        box(
-          s * (span * 0.65 + j * 0.28),
-          h * 0.43,
-          0.72 + (j % 2) * 0.12,
-          0.27,
-          h * 0.85,
-          0.32,
-        );
-    }
-    if (id === "arena" || outside) {
-      for (let j = 0; j < 13; j++) {
-        let a = [s * (span + 2), j * h * 0.066, sz],
-          b = [s * (span + 3.3), (j + 1) * h * 0.066, sz];
-        line(a, b, ink);
-        line([b[0], a[1], sz], [a[0], b[1], sz], ink);
-      }
-      for (let j of [2, 3.3])
-        box(s * (span + j), h * 0.43, sz, 0.17, h * 0.86, 0.17);
-      if (outside) {
-        for (let j = 0; j < 10; j++) {
-          let x = s * (16 + j * 1.72);
-          line([x, 0, 2], [x, 4, 2], ink);
-          line([x, 4, 2], [x + s, 3.6, 2], ink);
-          line([x + s, 3.6, 2], [x, 3.1, 2], ink);
-        }
-      } else
-        for (let j = 0; j < 5; j++)
-          box(s * (w / 2 - 3), j * 3.4 + 3, d * 0.5, 6, 0.45, d);
-    }
-    for (let k = -2; k <= 2; k++) {
+  }
+  if (id === "cinema") {
+    box(0, 4, 0.22, 10.96, 5.88, 0.38);
+    panel(0, 4, 0.43, 10.72, 5.65, "night");
+  } else if (id === "theatre") {
+    for (let j = -20; j <= 20; j++)
       box(
-        s * span,
-        sy + k * 0.52,
-        sz - 0.41,
-        1.19,
-        0.51,
-        0.82,
-        accent,
-        0x18272e,
+        j * 0.341,
+        5,
+        0.9 + 0.14 * Math.cos(j),
+        0.35,
+        9,
+        0.35,
+        j % 2 ? 0xa71736 : 0x621130,
       );
-      for (let j of [-1, 1])
-        driver(s * span + j * 0.29, sy + k * 0.52, sz + 0.01, 0.219, accent);
-    }
-    for (let j = 0; j < 3; j++) {
-      box(s * (span - j * 1.3), 0.67, sz - 0.62, 1.27, 1.34, 1.22);
-      driver(s * (span - j * 1.3), 0.67, sz, 0.54, ink);
-    }
-    for (let i = 0; i < 8; i++) {
-      let z = sz + (i * d) / 8;
-      if (!outside) box(s * (w / 2 - 0.24), h / 2, z, 0.42, h, 0.45);
-      if (id === "club" && i % 3 === 1) {
-        box(s * w * 0.345, h / 2, z, 0.48, h, 0.48);
-        hatch(s * w * 0.345, h / 2, z + 0.25, 0.47, h, 48);
+    for (let j = -5; j <= 5; j++)
+      box(
+        j * 1.31,
+        9.21,
+        1.25,
+        1.33,
+        1.2 + Math.cos(j * 2) * 0.33,
+        0.39,
+        0xd18c35,
+      );
+  } else {
+    box(0, 1.77, sz * 0.74, stage * 0.32, 1.4, 1.6);
+    box(0, 1.81, sz * 0.74 + 0.83, stage * 0.31, 0.07, 0.07, theme[1], 1);
+    if (outside) panel(0, 6, 0.55, 16, 8, "side");
+    else
+      for (let j = -13; j <= 13; j++) {
+        let height =
+          (1.74 + 1.31 * Math.cos(j * 0.53) + random(j) * 0.9) * scale;
+        box(
+          j * span * 0.053,
+          2.7 + height / 2,
+          0.35,
+          span * 0.033,
+          height,
+          0.3,
+          j % 3 ? theme[1] : theme[2],
+          1,
+        );
+      }
+  }
+  for (let j = -1; j <= 1; j++) {
+    box(j * 1.31, 0.67, sz - 0.41, 1.29, 1.34, 1.1);
+    driver(j * 1.31, 0.67, sz + 0.16, 0.52, false);
+  }
+  for (let s of sides) {
+    for (let off of [-0.47, 0.47])
+      box(
+        s * span + off * scale,
+        (sy + h * 0.86) / 2,
+        sz - 0.4,
+        0.054,
+        h * 0.86 - sy,
+        0.054,
+        steel,
+      );
+    array(s * span, sy, sz, scale, large ? 7 : 5);
+    if (outside) {
+      box(s * span * 0.63, 1.5, 30, 0.36, 3, 0.36);
+      array(s * span * 0.63, 4, 30, 1, 4);
+      for (let j = 0; j < 9; j++) {
+        box(s * (17 + j * 1.57), 2, 3, 0.07, 4, 0.07);
+        box(
+          s * (17 + j * 1.57) + 0.38,
+          3.54,
+          3,
+          0.72,
+          0.91,
+          0.08,
+          j % 2 ? pink : cyan,
+        );
       }
     }
+    if (large) {
+      for (let u of [2, 3.3])
+        box(s * (span + u), h * 0.43, sz, 0.22, h * 0.86, 0.22, steel);
+      for (let i = 0; i < 12; i++)
+        box(s * (span + 2.65), i * h * 0.07, sz, 1.42, 0.14, 0.23, steel);
+    }
+    for (let i = 0; i < 9 && !outside; i++) {
+      const z = sz + (i * d) / 9;
+      box(s * (w / 2 - 0.24), h / 2, z, 0.49, h, 0.5, steel);
+      box(s * (w / 2 - 0.53), h * 0.41, z, 0.08, h * 0.64, 0.22, theme[1], 1);
+      if (id === "club" && i % 3 === 1)
+        box(s * w * 0.385, h / 2, z, 0.5, h, 0.5);
+    }
+    if (id === "arena")
+      for (let j = 0; j < 5; j++) {
+        box(s * (w / 2 - 3), j * 3.4 + 3, d / 2, 6, 0.45, d, steel);
+        box(s * (w / 2 - 6), j * 3.4 + 3, d / 2, 0.1, 0.14, d, cyan, 1);
+      }
   }
-  for (let i = 0; i < (outside ? 2 : 6); i++) {
+  for (let i = 0; i < (outside ? 1 : 6); i++) {
     let z = sz + (i * d) / 6;
-    box(0, h * 0.86, z, w, 0.46, 0.39);
+    box(0, h * 0.86, z, outside ? 40 : w, 0.46, 0.39);
     for (let k = -4; k <= 4; k++) {
-      let x = k * w * 0.096;
-      box(x, h * 0.86 - 0.46, z, 0.42, 0.49, 0.46);
-      ring(x, h * 0.86 - 0.46, z + 0.24, 0.17);
-      if (!seated && i === 0)
-        line([x, h * 0.86 - 0.46, z + 0.25], [-x, 0.04, d * 0.62]);
+      let x = k * span * 0.23,
+        c = k % 2 ? theme[1] : theme[2];
+      box(x, h * 0.86 - 0.46, z, 0.56, 0.52, 0.56);
+      disc(x, h * 0.86 - 0.46, z + 0.31, 0.206, c, 1);
+      if (!seated && i === 0) {
+        const beam = new T.Mesh(
+          new T.ConeGeometry(1.48 * scale, h * 0.85, 8),
+          new T.MeshBasicMaterial({
+            color: c,
+            transparent: true,
+            opacity: 0.18,
+            blending: T.AdditiveBlending,
+            depthWrite: false,
+          }),
+        );
+        beam.rotation.z = -k * 0.19;
+        beam.position.set(
+          x + Math.sin(-k * 0.19) * h * 0.425,
+          h * 0.86 - 0.46 - Math.cos(-k * 0.19) * h * 0.425,
+          z + 0.43,
+        );
+        scene.add(beam);
+      }
     }
   }
   if (seated) {
     for (let j = 0; j < 12; j++) {
       let z = sz + 3 + (j * (d - sz - 5)) / 12,
         y = j * r.rise;
-      box(0, y - 0.1, z, w, 0.2, (d - sz - 5) / 12);
-      for (let i = 1; i <= 10; i++)
-        for (let s of [-1, 1]) {
+      box(0, y - 0.1, z, w, 0.2, (d - sz - 5) / 12, 0x28213d);
+      for (let s of sides) {
+        box(s * 0.96, y + 0.02, z, 0.22, 0.06, 0.5, amber, 1);
+        for (let i = 1; i <= 10; i++) {
           let x = s * (0.88 + (i * (w - 3)) / 22);
-          chair(x, y, z, 0.82);
-          if (random(i * 131 + j * 57 + s) < count) personSeated(x, y, z);
+          chair(x, y, z, 0.82, id === "arena" ? 0x303566 : 0xa9294a);
+          if (random(i * 131 + j * 57 + s) < count)
+            person(x, y + 1.31, z, 0.86, i + j);
         }
+      }
     }
   } else
-    for (let i = 0; i < count * (outside ? 910 : 360); i++) {
-      let x = (random(i + 47) - 0.5) * w * 0.92,
+    for (let i = 0; i < count * (outside ? 860 : 320); i++) {
+      const x = (random(i + 47) - 0.5) * w * 0.92,
         z = sz + 1.6 + random(i * 37) * (d - sz - 2);
-      if (Math.abs(x) > 1.24) person(x, z, 1.48 + random(i * 17) * 0.45);
+      if (Math.abs(x) > 1.24) person(x, 1.44 + random(i * 17) * 0.37, z, 0, i);
     }
 }
-function random(n) {
-  return Math.abs(Math.sin(n * 134.349) * 6571) % 1;
-}
-function personSeated(x, y, z) {
-  ring(x, y + 1.31, z, 0.137, ink, 0.15);
-  box(x, y + 0.85, z, 0.39, 0.65, 0.27);
+function person(x, y, z, base, i) {
+  const col = [0x342057, 0x222141, 0x82324f, 0x245066, 0x24172d][i % 5];
+  add(new T.DodecahedronGeometry(0.137), x, y, z, 0x71434c);
+  add(
+    new T.DodecahedronGeometry(0.142),
+    x,
+    y + 0.054,
+    z + 0.01,
+    i % 3 ? black : 0x492b41,
+  );
+  add(new T.CylinderGeometry(0.217, 0.146, 0.56, 6), x, y - 0.414, z, col);
+  if (base === 0)
+    for (let side of sides) {
+      box(x + side * 0.093, (y - 0.66) / 2, z, 0.149, y - 0.66, 0.17, black);
+      const raised = i % 7 === 1;
+      add(
+        new T.BoxGeometry(0.091, 0.549, 0.117).rotateZ(
+          side * (raised ? -0.42 : 0.18),
+        ),
+        x + side * 0.241,
+        y - (raised ? 0.038 : 0.415),
+        z,
+        col,
+      );
+    }
 }
 window.build = (r, mode, count) => {
   if (scene)
     scene.traverse((o) => {
       o.geometry?.dispose();
+      o.material?.map?.dispose();
       o.material?.dispose();
     });
   scene = new T.Scene();
-  scene.background = new T.Color(paper);
-  lines = new Map();
-  faces = new Map();
+  pieces = [];
+  theme = themes[r.id];
+  scene.background = new T.Color(theme[0]);
   const { w, d, h, id } = r;
-  scene.fog = new T.FogExp2(paper, 0.78 / d);
-  for (let i = 0; i <= 24; i++) {
-    let x = w * (i / 24 - 0.5),
-      z = (d * i) / 24;
-    line([x, 0, 0], [x, 0, d]);
-    line([-w / 2, 0, z], [w / 2, 0, z]);
-    if (id !== "festival" && i % 3 === 0) {
-      line([x, h, 0], [x, h, d]);
-      line([-w / 2, h, z], [w / 2, h, z]);
-      for (let s of [-1, 1]) line([(s * w) / 2, 0, z], [(s * w) / 2, h, z]);
+  box(
+    0,
+    -0.085,
+    d / 2,
+    w,
+    0.16,
+    d,
+    id === "festival" ? 0x97594c : id === "living" ? 0xac654a : 0x34304a,
+    2,
+  );
+  if (id !== "festival") {
+    box(0, h + 0.1, d / 2, w, 0.19, d, 0x221b36);
+    if (!r.auto) {
+      for (let s of sides)
+        box(
+          s * (w / 2 + 0.1),
+          h / 2,
+          d / 2,
+          0.18,
+          h,
+          d,
+          id === "living" ? 0xb67857 : 0x382947,
+        );
+      for (let z of [-0.1, d + 0.1])
+        box(0, h / 2, z, w, h, 0.18, id === "living" ? 0xbd7655 : 0x291e3c);
     }
   }
   if (id === "studio") studio(mode);
   else if (id === "living") home();
-  else if (r.auto) vehicle(w, d, h);
+  else if (r.auto) vehicle(r);
   else venue(r, count);
-  for (let [color, geos] of faces) {
-    const mesh = new T.Mesh(
-      mergeGeometries(geos),
-      new T.MeshBasicMaterial({
-        color,
-        polygonOffset: true,
-        polygonOffsetFactor: 1,
-        polygonOffsetUnits: 2,
-      }),
-    );
-    scene.add(mesh);
-  }
-  for (let [color, points] of lines) {
-    const geometry = new T.BufferGeometry();
-    geometry.setAttribute("position", new T.Float32BufferAttribute(points, 3));
-    scene.add(new T.LineSegments(geometry, new T.LineBasicMaterial({ color })));
-  }
-  faces = lines = null;
+  scene.add(new T.Mesh(mergeGeometries(pieces), material(r)));
+  pieces = null;
 };
 function resize() {
   let { clientWidth: w, clientHeight: h } = canvas;
-  renderer.setPixelRatio(Math.min(2, devicePixelRatio));
-  renderer.setSize(w, h, false);
+  const ratio = Math.min(1, 270 / h, 720 / w);
+  renderer.setSize(Math.round(w * ratio), Math.round(h * ratio), false);
+  renderer.getDrawingBufferSize(size);
   camera.aspect = w / h;
   camera.fov = Math.max(63, Math.min(103, 112 / camera.aspect));
   camera.updateProjectionMatrix();
