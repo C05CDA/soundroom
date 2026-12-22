@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <link rel="icon" href="data:,">
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Soundroom — Mix referencing</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <strong
+        ><svg
+          width="35"
+          height="32"
+          viewBox="0 0 35 32"
+          stroke="#ff5923"
+          stroke-width="4"
+          stroke-linecap="round"
+        >
+          <path d="M3 13v8M10 7v19M17 3v26M24 7v16M31 11v6" /></svg
+        >Soundroom</strong
+      >
+      <nav>
+        <button id="dry">Original</button
+        ><button id="wet" class="active">Room</button>
+      </nav>
+      <button id="help">ⓘ &nbsp; How to use</button>
+    </header>
+    <main>
+      <canvas
+        id="view"
+        tabindex="0"
+        aria-label="Listening position. Click or use arrow keys to move."
+      ></canvas>
+      <section>
+        <small>ENVIRONMENT &nbsp; / &nbsp; <b id="num"></b></small>
+        <h1 id="title"></h1>
+        <p id="desc"></p>
+        <div class="row">
+          <button id="prev" aria-label="Previous room">←</button
+          ><button id="next" aria-label="Next room">→</button>
+        </div>
+      </section>
+      <aside>
+        <small>LISTENER</small
+        ><label>Head angle <output id="deg">0°</output></label
+        ><input
+          id="yaw"
+          type="range"
+          min="-90"
+          max="90"
+          value="0"
+          aria-label="Head angle"
+        /><button id="reset">↺ &nbsp; Reset position</button>
+      </aside>
+      <div id="tip"><span>✥</span> Drag the listener to move</div>
+      <div class="row" id="camera">
+        <button id="left" aria-label="Rotate view left">↶</button
+        ><button id="right" aria-label="Rotate view right">↷</button>
+      </div>
+    </main>
+    <footer>
+      <button id="play" aria-label="Play">▶︎</button>
+      <div id="track">
+        <strong id="name">Soft Focus</strong>
+        <p id="type">Demo track</p>
+      </div>
+      <div id="timeline">
+        <time id="elapsed">0:00</time><canvas id="wave"></canvas
+        ><input
+          id="seek"
+          value="0"
+          type="range"
+          min="0"
+          max="1000"
+          aria-label="Seek"
+        /><time id="duration">0:16</time>
+      </div>
+      <label id="volume"
+        ><svg width="20" height="20" viewBox="0 0 24 24" fill="white">
+          <path d="M2 9h4l6-5v16l-6-5H2z" />
+          <path
+            d="M15 8q4 4 0 8m3-11q7 7 0 14"
+            stroke="white"
+            fill="none"
+          /></svg
+        ><input id="vol" type="range" value="65" aria-label="Volume"
+      /></label>
+      <button id="upload">＋ &nbsp; Load track</button
+      ><input id="file" type="file" accept="audio/*" hidden />
+    </footer>
+    <dialog>
+      <form method="dialog"><button style="float: right">✕</button></form>
+      <h2>Listen with headphones</h2>
+      <p>
+        Play the demo or load your own audio. Files stay on your device.
+        Playback loops automatically.
+      </p>
+      <p>
+        Use the arrows below the room name to change spaces. Click the floor or
+        drag the orange marker, then turn your head with the slider. The lower
+        arrows rotate the view.
+      </p>
+      <p>
+        Switch to Original to bypass the simulation. These rooms use approximate
+        speaker EQ, stereo panning and synthesized reflections. Keep your volume
+        low when comparing.
+      </p>
+    </dialog>
+    <script src="room.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
