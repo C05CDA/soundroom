@@ -102,26 +102,34 @@ async function init() {
     .connect(processed);
   roomTails = {};
   await Promise.all(
-    ["control", "stage"].map(async (name) => {
-      const response = await fetch("acoustics/" + name + "-late.pcm");
-      if (!response.ok) throw Error("Decay data unavailable");
-      const v = new Int16Array(await response.arrayBuffer());
-      const ir = ctx.createBuffer(4, 6144 + v.length / 4, 48000);
-      for (let k = 0; k < 4; k++) {
-        const ch = ir.getChannelData(k);
-        for (let i = 0; i < v.length / 4; i++)
-          ch[6144 + i] = v[(k * v.length) / 4 + i] / 32768;
-      }
-      const tail = new ConvolverNode(ctx, {
-        disableNormalization: true,
-        buffer: ir,
-      });
-      const gain = level();
-      const propagation = ctx.createDelay();
-      propagation.delayTime.value = (name === "control" ? 2.04 : 12.3) / 343;
-      cut.connect(propagation).connect(tail).connect(gain).connect(processed);
-      roomTails[name] = gain;
-    }),
+    rooms
+      .filter((space) => space.measurement)
+      .map(async (space) => {
+        const [name] = space.measurement;
+        const response = await fetch("acoustics/" + name + "-late.pcm");
+        if (!response.ok) throw Error("Decay data unavailable");
+        const v = new Int16Array(await response.arrayBuffer());
+        const ir = ctx.createBuffer(4, 6144 + v.length / 4, 48000);
+        for (let k = 0; k < 4; k++) {
+          const ch = ir.getChannelData(k);
+          for (let i = 0; i < v.length / 4; i++)
+            ch[6144 + i] = v[(k * v.length) / 4 + i] / 32768;
+        }
+        const tail = new ConvolverNode(ctx, {
+          disableNormalization: true,
+          buffer: ir,
+        });
+        const gain = level();
+        const propagation = ctx.createDelay();
+        propagation.delayTime.value =
+          Math.hypot(
+            space.span,
+            space.seats[0][2] - space.sz,
+            space.sy - (space.h > 4 ? 1.67 : 1.36),
+          ) / 343;
+        propagation.connect(tail).connect(gain).connect(processed);
+        roomTails[name] = { gain, propagation, active: false };
+      }),
   );
   firstKernel = new Promise((resolve, reject) => {
     release = resolve;
@@ -164,22 +172,21 @@ function applyHeadphones() {
   });
 }
 function spatialize(span, sy, sz, y, distance) {
-  const mono = room === 0 ? mode === 2 : mode === 1;
+  const mono = r.id === "mono" || (room === 0 ? mode === 2 : mode === 1);
   const cube = room === 0 && mono,
     main = room === 0 && mode === 1;
-  const recording = room === 0 ? "control" : "stage";
-  const zone = room === 0 ? 0.85 : 3;
+  const [recording, label, scale, zone = 1] = r.measurement || [];
   const deviation =
     Math.hypot(x, z - r.seats[0][2]) / zone +
     Math.max(0, Math.abs(pitch) - 0.1) / 0.8;
   const blend =
-    $("rendering").value === "hybrid" && ((!room && !mode) || room === 2)
+    $("rendering").value === "hybrid" && recording && (room !== 0 || !mode)
       ? clamp(1 - deviation, 0, 1)
       : 0;
   const profile = $("head").value;
   $("status").textContent =
     blend === 1
-      ? "Measured • " + (room ? "Broadcast hall" : "Control room")
+      ? "Measured • " + label
       : blend
         ? "Measured + model"
         : "Spatial model • " + profile;
@@ -219,7 +226,7 @@ function spatialize(span, sy, sz, y, distance) {
     target(f.gain, pressure * weight * (1 - blend));
   });
   const mix = routing();
-  const hasSub = r.h > 4;
+  const hasSub = r.h > 4 && !r.fullRange;
   const crossover = r.id === "cinema" ? 80 : r.id === "club" ? 102 : 88;
   target(
     cut.frequency,
@@ -276,11 +283,18 @@ function spatialize(span, sy, sz, y, distance) {
       (1 - 0.45 * people) *
       (r.bowl ? 0.61 : 0.83),
   );
-  target(roomTails.control.gain, room === 0 ? blend * 0.235 * ambience : 0);
-  target(
-    roomTails.stage.gain,
-    room === 2 ? blend * 0.177 * ambience * (1 - people * 0.44) : 0,
-  );
+  for (const [name, tail] of Object.entries(roomTails)) {
+    const active = name === recording && blend > 0;
+    if (active !== tail.active) {
+      if (active) cut.connect(tail.propagation);
+      else cut.disconnect(tail.propagation);
+      tail.active = active;
+    }
+    target(
+      tail.gain.gain,
+      active ? blend * scale * ambience * (1 - people * 0.44) : 0,
+    );
+  }
   pending = {
     mix,
     r,

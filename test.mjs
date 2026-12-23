@@ -57,3 +57,38 @@ for (let n = 0; n < 6; n++) {
   }
 }
 console.log("True stereo convolution and block boundaries passed.");
+
+// A rotating BRIR stores L→L, L→R, R→L, R→R for each 5° yaw.
+for (const [name, length] of [
+  ["suite", 24000],
+  ["grand", 135000],
+  ["mono", 75000],
+]) {
+  const early = await readFile("acoustics/" + name + ".pcm");
+  const late = await readFile("acoustics/" + name + "-late.pcm");
+  assert.equal(early.length, 72 * 4 * 6144 * 2);
+  assert.equal(late.length, 4 * (length - 6144) * 2);
+  for (const [buffer, n] of [
+    [early, 72],
+    [late, 1],
+  ]) {
+    const bytes = buffer.length / (4 * n);
+    function channel(i, c) {
+      const offset = (4 * i + c) * bytes;
+      return buffer.subarray(offset, offset + bytes);
+    }
+    for (let i = 0; i < n; i++) {
+      for (let ear = 0; ear < 2; ear++) {
+        const right = channel(i, ear + 2);
+        assert(right.some(Boolean));
+        if (name === "mono") assert(right.equals(channel(i, ear)));
+        if (name === "grand")
+          assert(right.equals(channel((n - i) % n, 1 - ear)));
+        if (name === "suite") assert(!right.equals(channel(i, ear)));
+      }
+    }
+  }
+}
+console.log(
+  "Measured room lengths, channel pairs and mirrored rotations passed.",
+);

@@ -26,6 +26,11 @@ let dancer = null,
   beams = [];
 const random = (n) => Math.abs(Math.sin(n * 134.349) * 6571) % 1;
 const themes = {
+  suite: [0x132d40, cyan, amber],
+  grand: [0x4b2643, 0xffcf78, pink],
+  mono: [0x2d233a, cyan, amber],
+  cathedral: [0x322c50, 0xffb565, 0x827aff],
+  warehouse: [0x311943, pink, cyan],
   studio: [0x302343, 0xff945d, 0x7755ff],
   club: [0x480e3a, 0xff1857, 0x6330ff],
   arena: [0x141c53, 0x2ccfff, 0x5050ff],
@@ -311,6 +316,211 @@ function chair(x, y, z, w, c) {
   for (let s of sides)
     box(x + s * w * 0.475, y + 0.39 * w, z, 0.12 * w, 0.77 * w, w, black);
 }
+function mixSuite(r) {
+  panel(0, 1.66, 0.08, 4.7, 2.1, "night");
+  box(0, 0.78, 1.85, 3.8, 0.12, 1.06, 0x985e47);
+  for (const s of sides) {
+    speaker(s * r.span, r.sy, r.sz, 0.52, true, -s * 0.52);
+    box(s * r.span, 0.48, 0.87, 0.19, 0.96, 0.2);
+    box(s * 0.48, 1.18, 1.39, 0.95, 0.6, 0.07);
+    for (let i = 0; i < 32; i++) {
+      const u = s * (0.06 + i * 0.027);
+      box(
+        u,
+        1.12,
+        1.435,
+        0.019,
+        0.09 + random(i + s) * 0.32,
+        0.01,
+        i % 6 ? cyan : pink,
+        1,
+      );
+      box(u, 0.856, 2, 0.014, 0.025, 0.32);
+      box(u, 0.88, 1.9 + random(i) * 0.22, 0.024, 0.03, 0.05, ivory);
+    }
+    for (let i = 0; i < 7; i++) {
+      box(s * 2.7, 1.6, 0.5 + i, 0.18, 2.5, 0.83, 0x164653);
+      box(s * 2.59, 2.81, 0.5 + i, 0.05, 0.04, 0.84, cyan, 1);
+    }
+    for (let j = 0; j < 12; j++)
+      box(
+        s * 1.52,
+        1 + j * 0.05,
+        1.7,
+        0.49,
+        0.022,
+        0.1,
+        j % 3 ? steel : amber,
+        1,
+      );
+    chair(s * 0.85, 0, 6.1, 1, 0x275659);
+  }
+  for (let j = 0; j < 7; j++) box(0, 2.99, 0.6 + j, 3.6, 0.13, 0.8, 0x25344a);
+}
+function referenceHall(r, count) {
+  const { w, d, h, span, sy, sz, id } = r;
+  const church = id === "cathedral",
+    industrial = id === "warehouse",
+    mono = id === "mono";
+  const wood = church ? 0x70412f : 0xb66e46;
+  const accent = theme[1];
+  const stone = 0x9e91a4;
+  const width = mono ? 0.86 : church ? 0.78 : 1.55;
+  for (const s of span ? sides : [1]) {
+    speaker(
+      s * span,
+      sy,
+      sz,
+      width,
+      true,
+      -s * Math.atan2(span, r.seats[0][2] - sz),
+    );
+    box(s * span, sy / 2, sz - 0.24, 0.16, sy, 0.18);
+  }
+  box(0, 0.24, sz / 2, w * 0.64, 0.48, sz, industrial ? black : wood);
+  for (let j = 0; j < 9; j++) {
+    const z = ((j + 0.5) * d) / 9;
+    for (const s of sides) {
+      const a = s * w * 0.49;
+      box(
+        a,
+        h * 0.5,
+        z,
+        0.52,
+        h,
+        0.62,
+        industrial ? steel : church ? stone : wood,
+      );
+      box(a - s * 0.31, h * 0.6, z, 0.11, h * 0.58, 0.15, accent, 1);
+    }
+    if (church) {
+      for (const s of sides) {
+        box(s * 7, 6, z, 1.1, 12, 1.1, stone);
+        for (let i = 0; i < 4; i++)
+          box(
+            s * 7,
+            0.16 + i * 0.24,
+            z,
+            2 - i * 0.23,
+            0.26,
+            2 - i * 0.23,
+            stone,
+          );
+        for (let i = 0; i < 10; i++) {
+          const t = i * 0.1,
+            a = 7 * (1 - t * t),
+            b = 7 * (1 - (t + 0.1) ** 2);
+          add(
+            new T.BoxGeometry(
+              Math.hypot(a - b, 1.08) + 0.12,
+              0.66,
+              0.68,
+            ).rotateZ(s * Math.atan2(-1.08, a - b)),
+            (s * (a + b)) / 2,
+            12.54 + 10.8 * t,
+            z,
+            stone,
+          );
+        }
+        box(s * 7, 4.3, z + 0.68, 0.21, 0.97, 0.22, amber, 1);
+      }
+    } else {
+      box(0, h - 0.6, z, w, 0.44, 0.55, industrial ? steel : wood);
+      for (let k = -2; k <= 2; k++)
+        box(k * w * 0.17, h - 0.86, z, w * 0.13, 0.09, 0.28, accent, 1);
+    }
+  }
+  if (church) {
+    disc(0, 10, 0.12, 5.6, black);
+    for (let i = 0; i < 12; i++) {
+      const a = (i * Math.PI) / 6;
+      for (let j = 1; j <= 3; j++)
+        disc(
+          Math.cos(a) * j * 1.53,
+          10 + Math.sin(a) * j * 1.53,
+          0.2,
+          0.24 * j,
+          [pink, cyan, amber, 0x826fff][(i + j) % 4],
+          1,
+        );
+    }
+    disc(0, 10, 0.27, 0.87, ivory, 1);
+    for (let s of sides)
+      for (let i = 0; i < 12; i++) {
+        const height = 7 + 6 * Math.abs(Math.cos(i * 0.32));
+        box(s * (6 + i * 0.47), height / 2, 0.7, 0.39, height, 0.56, 0xccaa86);
+      }
+  } else if (industrial) {
+    for (let i = 0; i < 23; i++) {
+      box(0, 0.7 + i * 0.37, 0.26, 12, 0.34, 0.2, 0x474960);
+      for (let s of sides)
+        box(
+          s * 7,
+          0.7 + i * 0.37,
+          0.62,
+          1.4,
+          0.15,
+          0.13,
+          i % 2 ? black : amber,
+          1,
+        );
+    }
+    for (let s of sides) {
+      for (let i = 0; i < 6; i++)
+        box(s * 5, 4.5, 1.8 + i * 0.35, 0.14, 8, 0.13, i % 2 ? pink : cyan, 1);
+      for (let i = 0; i < 4; i++)
+        box(s * 3, 0.74, sz + i * 10, 0.11, 0.015, 8, amber, 1);
+    }
+    for (let i = -2; i <= 2; i++) {
+      box(i * 1.3, 0.65, sz - 0.32, 1.29, 1.3, 0.9);
+      driver(i * 1.3, 0.65, sz + 0.16, 0.5, false);
+    }
+  } else {
+    for (let i = -32; i <= 32; i++) {
+      const height = h * (0.59 + 0.33 * Math.cos(i * 0.16) ** 2);
+      box(
+        (i * w) / 67,
+        height / 2,
+        0.4,
+        w / 79,
+        height,
+        0.5,
+        i % 2 ? wood : 0x834234,
+      );
+      box((i * w) / 67, height, 0.44, w / 79, 0.09, 0.54, accent, 1);
+    }
+    if (mono) panel(0, 4, 0.83, 7, 2.6, "city");
+    else
+      for (let s of sides)
+        for (let k = 0; k < 8; k++) {
+          box(s * 14, 5, 4 + k * 5, 2, 0.55, 4.94, wood);
+          box(s * 12.98, 5, 4 + k * 5, 0.07, 0.12, 4.94, amber, 1);
+        }
+  }
+  for (let row = 0; row < (d - sz - 3) / 1.65; row++) {
+    const z = sz + 2 + row * 1.65;
+    for (let i = -Math.floor(w * 0.4); i <= w * 0.4; i++) {
+      if (
+        Math.abs(i) < 2 ||
+        (church && Math.abs(i) > 6) ||
+        Math.abs(i) % 10 === 0
+      )
+        continue;
+      if (r.seats.some(([, a, b]) => Math.hypot(i - a, z - b) < 1.25)) continue;
+      if (!industrial)
+        chair(i, 0, z, 0.84, church ? wood : mono ? 0x244568 : 0x8e2641);
+      if (random(row * 73 + i) < count)
+        person(
+          i,
+          industrial ? 1.55 : 1.15,
+          z,
+          industrial ? 0 : 1,
+          row * 73 + i + 40,
+        );
+    }
+  }
+}
+
 function studio(mode) {
   box(0, 1.84, 0.37, 3.46, 1.86, 0.46);
   panel(0, 1.84, 0.61, 3.25, 1.67, "city");
@@ -1119,6 +1329,8 @@ window.build = (r, mode, count) => {
     }
   }
   if (id === "studio") studio(mode);
+  else if (id === "suite") mixSuite(r);
+  else if (r.fullRange || id === "warehouse") referenceHall(r, count);
   else if (id === "living") home();
   else if (r.auto) vehicle(r);
   else if (r.bowl) arena(r, count);

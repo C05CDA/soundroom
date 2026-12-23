@@ -9,7 +9,7 @@ Hold Shift while moving with WASD or the arrow keys to sprint at 2.2× walking s
 ## Listening guide
 
 - Try Studio → Nearfields → Mix position, then Theatre → Stalls. These presets use measured rotating binaural room responses. Use Audio to compare Hybrid against Modeled only.
-- Moving away from those spots or looking up or down blends into a geometric model. All other seats and rooms are simulations. D1 and D2 change the directional filters on modeled paths.
+- Moving away from those spots or looking up or down blends into a geometric model. Mix suite uses a second WDR control room (CR7) for stereo balance. Grand hall uses a mirrored left PA measurement to check long decays. Mono room folds stereo down to one measured central speaker to reveal phase cancellation. Start at the first seat in Hybrid mode for each. The other rooms are simulations. D1 and D2 change the directional filters on modeled paths.
 - In Car and SUV, the front signal splits between door woofers and high-mounted tweeters, with quieter rear door speakers. Cinema uses a stereo-derived center and delayed stereo signals with an added difference component in the wall surrounds. This is a stereo upmix, not discrete multichannel decoding.
 - Change monitors in Studio or set the audience density and mono subwoofer level in the larger venues. Adjust late reverb separately.
 - Select an optional headphone EQ preset in Audio. It affects both Original and Room. Keep it off if using separate headphone correction.
@@ -25,7 +25,7 @@ Standing listeners move with bass hits and seated listeners nod more gently. The
 
 ## Signal path
 
-A worker interpolates measured responses and constructs two speaker-to-ear pairs from image sources, including first and perpendicular second reflections, surface losses, directivity, audience and distance filtering. Each model uses nine axial room modes where applicable. Large venues use a mono bass crossover. A WebAssembly overlap-save convolver processes sparse 128-sample partitions in an AudioWorklet. The processor crossfades filter banks over eight blocks using shared input history.
+A worker interpolates measured responses and constructs two speaker-to-ear pairs from image sources, including first and perpendicular second reflections, surface losses, directivity, audience and distance filtering. Each model uses nine axial room modes where applicable. Venues with subwoofers use a mono bass crossover. A WebAssembly overlap-save convolver processes sparse 128-sample partitions in an AudioWorklet. The processor crossfades filter banks over eight blocks using shared input history.
 
 Measured rooms use the first 128 ms of the rotating response and a fixed true-stereo convolution tail. Modeled rooms use a damped eight-line feedback delay network. The output shares headphone correction and peak protection. These are listening references with approximate dimensions, speaker responses, crossover and material parameters. The visual rooms are illustrative. Individual ears, headsets and physical speaker levels are not calibrated. Camera tracking estimates rotation only.
 
@@ -42,3 +42,7 @@ Run `npm ci`, then `npm run build` to compile scene.js and engine.ts. Run `node 
 In Arena, walk from the floor into the three-tier bowl or choose one of six listening positions. Listener elevation follows the stands. The model combines steered array sections, floor and roof reflections, scattered returns from the bowl and crowd-dependent decay. This is a simulated venue, not a measured arena response.
 
 In Festival, compare Stage only, Towers only and the combined system. Try Behind delay tower and then At the barrier. Both towers receive the mix continuously and aim downfield. Their electronic delay equals the propagation time from the corresponding main array plus 5 ms. Sound then travels from the tower to your position. The speaker lights indicate signal at the cabinet, so they can be active even where you hear very little of that feed.
+
+### Cathedral and Warehouse
+
+Both are acoustic models. In Cathedral, compare the chancel and the west doors to check how consonants and sustained notes carry through a long stone nave. The model includes scattering from the two rows of columns and targets a 7.3 s empty-room decay. Warehouse uses a lower reflective ceiling, hard side walls, a mono subwoofer feed and a 3.1 s empty-room decay target. Turn up Audience to hear how occupancy shortens the tail.

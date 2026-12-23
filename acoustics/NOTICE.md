@@ -12,6 +12,14 @@ The control and stage PCM files, including their late tails, are adapted from P.
 
 The files BRIR_CR1_KU_ROTM_L.sofa and BRIR_CR1_KU_ROTM_R.sofa provide the control room. BRIR_SBS_KU_ROTM_PAL.sofa and BRIR_SBS_KU_ROTM_PAR.sofa provide the broadcast hall. Changes include sampling rotations at 5° intervals, combining speaker pairs, gain scaling, signed 16-bit conversion and separation into rotating early responses and a forward-facing late response truncated at one second.
 
+The suite, grand and mono PCM files and their tails are adaptations of the same WDR collection under the same [CC BY-SA 3.0 license](https://creativecommons.org/licenses/by-sa/3.0/). They also use 5° rotations, gain scaling, signed 16-bit conversion and the split at 128 ms, retaining the remaining forward-facing samples to the end of each recording.
+
+- Mix suite uses BRIR_CR7_KU_ROTM_L.sofa and BRIR_CR7_KU_ROTM_R.sofa.
+- Grand hall uses BRIR_LBS_KU_ROTM_PAL.sofa. Its synthetic right channel reverses yaw and exchanges ears. The stereo pair assumes symmetry.
+- Mono room uses BRIR_SBS_KU_ROTM_SBC.sofa for both inputs after stereo downmix.
+
+The room geometry, listener distances, audience effects and illustrations are approximations.
+
 Run `python acoustics/prepare.py /path/to/sofa/files` from the repository root with NumPy and h5py to regenerate the PCM files.
 
 ## Headphones

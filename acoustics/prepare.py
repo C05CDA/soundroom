@@ -28,3 +28,21 @@ for name,base in [('control','CR1_KU_ROTM_'),('stage','SBS_KU_ROTM_PA')]:
     scale=.87/abs(v).max()
     pack(name,v[:,:,:6144]*scale)
     pack(name+'-late',v[0,:,6144:48000]*scale)
+
+# Use the actual pair when available. A central source receives half of each input.
+for name, sources in [('suite',['CR7_KU_ROTM_L','CR7_KU_ROTM_R']),
+                      ('grand',['LBS_KU_ROTM_PAL']), ('mono',['SBS_KU_ROTM_SBC'])]:
+    channels=[]
+    for source in sources:
+        with h5py.File(src/('BRIR_'+source+'.sofa')) as a:
+            assert b'BY-SA' in a.attrs['License'] and a['Data.SamplingRate'][0]==48000
+            channels.append(a['Data.IR'][::5,:,0,:])
+    left=channels[0]
+    if name=='grand':
+        channels.append(left[(-np.arange(72))%72,::-1,:])
+    if name=='mono':
+        channels.append(left)
+    v=np.concatenate(channels,axis=1)
+    scale=.87/abs(v).max()
+    pack(name,v[:,:,:6144]*scale)
+    pack(name+'-late',v[0,:,6144:]*scale)

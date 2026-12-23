@@ -204,6 +204,110 @@ const rooms = [
       ["Window", 2.51, 3.6],
     ],
   ],
+  [
+    "suite",
+    "Mix suite",
+    5.6,
+    7,
+    3.1,
+    1.3,
+    1.36,
+    1,
+    0,
+    0,
+    0.32,
+    0.32,
+    0,
+    [
+      ["CR7 • Measured", 0, 3.25],
+      ["Producer", 0, 5.6],
+      ["Side desk", 1.94, 3.5],
+    ],
+  ],
+  [
+    "grand",
+    "Grand hall",
+    30,
+    46,
+    15,
+    5,
+    4,
+    5,
+    0,
+    0,
+    2.4,
+    0.74,
+    0,
+    [
+      ["PA • Mirrored pair", 0, 25],
+      ["Front row", 0, 10],
+      ["Side aisle", -10, 23],
+      ["Rear seats", 0, 41],
+    ],
+  ],
+  [
+    "mono",
+    "Mono room",
+    16,
+    23,
+    8,
+    0,
+    1.67,
+    3,
+    0,
+    0,
+    1.35,
+    0.61,
+    0,
+    [
+      ["Center • Measured", 0, 12],
+      ["Close up", 0, 5],
+      ["Off axis", 5, 11],
+      ["Back wall", 0, 21],
+    ],
+  ],
+  [
+    "cathedral",
+    "Cathedral",
+    28,
+    68,
+    24,
+    5.6,
+    3,
+    7,
+    0,
+    -1,
+    7.3,
+    0.98,
+    0,
+    [
+      ["Nave", 0, 30],
+      ["Chancel", 0, 12],
+      ["Side chapel", 10, 31],
+      ["West doors", 0, 63],
+    ],
+  ],
+  [
+    "warehouse",
+    "Warehouse",
+    33,
+    54,
+    10,
+    7,
+    3.7,
+    5,
+    4,
+    1,
+    3.1,
+    0.81,
+    0,
+    [
+      ["Dance floor", 0, 22],
+      ["By the stacks", -6, 9],
+      ["Loading bay", 13, 36],
+      ["Rear wall", 0, 50],
+    ],
+  ],
 ].map(
   ([id, name, w, d, h, span, sy, sz, low, high, rt, reflect, rise, seats]) => ({
     id,
@@ -227,6 +331,14 @@ const rooms = [
 for (const space of rooms) {
   const { w, d, auto, id } = space;
   space.extra = [];
+  space.fullRange = ["mono", "grand", "cathedral"].includes(id);
+  space.measurement = {
+    studio: ["control", "Control room", 0.235, 0.85],
+    theatre: ["stage", "Broadcast hall", 0.177, 3],
+    suite: ["suite", "CR7", 0.2, 1],
+    grand: ["grand", "Mirrored PA", 0.16, 4],
+    mono: ["mono", "Mono source", 0.07, 2],
+  }[id];
   if (id === "arena") space.bowl = { floor: 0.54, outer: 0.98, rise: 18 };
   if (id === "festival") {
     const width = space.span * 0.63,
@@ -303,7 +415,7 @@ function update() {
   const distance = Math.hypot(x, z - sz, y - sy);
   $("dist").textContent = distance.toFixed(1) + " m";
   refreshSignals();
-  $("subRow").hidden = r.h <= 4;
+  $("subRow").hidden = r.h <= 4 || r.fullRange;
   if (!fx) $("status").textContent = r.name + " • Ready";
   if (fx) spatialize(span, sy, sz, y, distance);
 }
@@ -382,7 +494,7 @@ function select(n) {
     $("delayTime").textContent = Math.round(r.towers.delay * 1000) + " ms";
   $("cinemaBus").value = "full";
   $("title").textContent = r.name;
-  $("num").textContent = "0" + (n + 1) + " / 09";
+  $("num").textContent = String(n + 1).padStart(2, "0") + " / " + rooms.length;
   Array.from($("rooms").children).forEach((el, i) => {
     el.classList.toggle("active", i === n);
     el.setAttribute("aria-pressed", i === n);

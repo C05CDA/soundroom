@@ -33,7 +33,7 @@ function measureFeeds() {
     reader.getFloatTimeDomainData(block);
     return block;
   });
-  const subEnabled = r.h > 4 && Number($("sub").value) > 0;
+  const subEnabled = r.h > 4 && !r.fullRange && Number($("sub").value) > 0;
   let lLow = 0,
     rLow = 0;
   for (let j = 0; j < left.length; j++) {
@@ -67,7 +67,7 @@ function measureFeeds() {
 }
 function speakerMap(m, span, sy, sz) {
   const list = [["main", span, sy, sz], ...r.extra];
-  if (r.h > 4) list.push(["sub", 0, 0.67, sz]);
+  if (r.h > 4 && !r.fullRange) list.push(["sub", 0, 0.67, sz]);
   if (r.towers)
     list.push(["tower", r.towers.width, r.towers.height, r.towers.depth]);
   for (const [kind, width, , depth] of list) {

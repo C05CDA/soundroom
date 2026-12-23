@@ -36,6 +36,20 @@ function head(data, az, el) {
 }
 // Reflection coefficients and high-frequency retention for each surface.
 const materials = {
+  cathedral: [
+    [0.76, 0.66],
+    [0.67, 0.62],
+    [0.74, 0.61],
+    [0.71, 0.69],
+    [0.84, 0.56],
+  ],
+  warehouse: [
+    [0.78, 0.85],
+    [0.69, 0.75],
+    [0.79, 0.82],
+    [0.72, 0.88],
+    [0.67, 0.69],
+  ],
   studio: [
     [0.33, 0.47],
     [0.4, 0.62],
@@ -110,7 +124,7 @@ function calculate(state, hrir, recording) {
   }
   if (recording && blend > 0) {
     const v = interpolate(recording, 72 - yaw * angle, 0, 6144 * 4);
-    const level = blend * (r.id === "studio" ? 0.235 : 0.177);
+    const level = blend * r.measurement[2];
     for (let c = 0; c < 4; c++) {
       const offset = Math.round(
         (Math.hypot((c < 2 ? -span : span) - x, z - sz, sy - y) * 48000) / 343,
@@ -122,7 +136,8 @@ function calculate(state, hrir, recording) {
   }
   const ref = r.bowl ? 31 : Math.hypot(span, r.seats[0][2] - sz, sy - y);
   const cube = r.id === "studio" && mode === 2;
-  const surfaces = materials[r.id];
+  const surfaces =
+    materials[r.id] ?? materials[r.id === "suite" ? "studio" : "theatre"];
   for (let s = 0; s < 2 && blend < 1; s++) {
     const sx = (2 * s - 1) * span;
     function path(a, b, c, level, bright, order, extra = 0, band = "full") {
@@ -162,7 +177,7 @@ function calculate(state, hrir, recording) {
         falloff *
         level *
         (profile === "D2" ? 1.1 : 1) *
-        (cube ? 0.5 : 0.95);
+        (cube || r.id === "mono" ? 0.5 : 0.95);
       // Horizontal toe-in, driver directivity, audience and air absorption.
       const axis =
         r.auto || band === "surround"
@@ -306,6 +321,22 @@ function calculate(state, hrir, recording) {
           2,
         );
       }
+    }
+    if (r.id === "cathedral") {
+      for (let i = 0; i < 9; i++)
+        for (let side of [-1, 1]) {
+          const a = side * 7,
+            c = ((i + 0.5) * r.d) / 9;
+          path(
+            a,
+            4,
+            c,
+            0.072 * crowd,
+            0.57,
+            1,
+            Math.hypot(sx - a, sy - 4, sz - c),
+          );
+        }
     }
     if (r.id === "studio") path(sx, 1.7 - sy, sz, 0.34, 0.86, 1);
     if (r.auto) path(sx, sy, sz - 0.24, 0.37, 0.87, 1);
