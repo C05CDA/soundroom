@@ -46,3 +46,7 @@ In Festival, compare Stage only, Towers only and the combined system. Try Behind
 ### Cathedral and Warehouse
 
 Both are acoustic models. In Cathedral, compare the chancel and the west doors to check how consonants and sustained notes carry through a long stone nave. The model includes scattering from the two rows of columns and targets a 7.3 s empty-room decay. Warehouse uses a lower reflective ceiling, hard side walls, a mono subwoofer feed and a 3.1 s empty-room decay target. Turn up Audience to hear how occupancy shortens the tail.
+
+### Club lighting
+
+During playback, use Club lighting to switch from Classic to Live show or Live show + fog. The show estimates a pulse from bass attacks and changes cues every eight estimated beats. It uses energy for intensity and occasionally releases stage fog in the fog mode. Beat alignment is approximate, especially with irregular rhythms. Reduced motion disables the show. Lighting only reads the existing visualizer data and leaves the audio path unchanged.

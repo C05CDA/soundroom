@@ -1,3 +1,4 @@
+import { clubRig } from "./lighting.js";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 const canvas = document.getElementById("view");
@@ -21,6 +22,9 @@ window.speakerLights = (levels) => {
     }
   }
 };
+let rig;
+const wash = new T.Vector4(0, 0, 0, 0);
+const gels = [new T.Color(0x27ecff), new T.Color(0x964aff)];
 const rhythm = new T.Vector3();
 let dancer = null,
   beams = [];
@@ -53,6 +57,8 @@ function material(r) {
   return new T.ShaderMaterial({
     uniforms: {
       music: { value: rhythm },
+      wash: { value: wash },
+      gels: { value: gels },
       lamps: { value: lamps },
       mist: { value: rgb(theme[0]) },
       depth: { value: r.d },
@@ -98,7 +104,7 @@ function material(r) {
  gl_Position=p;
  }`,
     fragmentShader: `
- uniform float lamps[12]; uniform vec3 music;uniform vec3 mist,key,rim;uniform float depth,span;
+ uniform vec3 gels[2]; uniform vec4 wash; uniform float lamps[12]; uniform vec3 music;uniform vec3 mist,key,rim;uniform float depth,span;
  varying vec4 pigment; varying vec3 pos;varying vec3 norm;
  void main(){
  vec3 n=normalize(norm);
@@ -123,6 +129,13 @@ function material(r) {
 
  else c+=light*.1*max(0.,dot(n,normalize(vec3(-pos.x,.7,1.))));
  if(pigment.a>=0.&&pigment.a<.5)c+=light*.1*music.y*max(0.,n.y+.2);
+ if(wash.w>.5 && pigment.a>=0.){
+ float band=.5+.5*cos(wash.x*2.-abs(pos.x)*.76-pos.z*.46);
+ vec3 gel=mix(gels[0],gels[1],band);
+ c*=.53+.25*wash.y;
+ c+=gel*wash.y*(.14+.26*band+.08*wash.z);
+ if(pigment.a>.5 && pigment.a<1.5)c=mix(c,gel*(.45+.84*band),.75);
+ }
  float f=length(pos-cameraPosition)/depth;
  c=mix(c,mist,clamp(f*f*.65,0.,.86));
  vec2 p=mod(floor(gl_FragCoord.xy),4.);
@@ -1272,6 +1285,12 @@ function person(x, y, z, base, i) {
 }
 // Render the final camera and music state only once per animation frame.
 let dirty = false;
+window.lightShow = (enabled, dt, attack, energy, hit, fog) => {
+  if (!rig) return;
+  rig(enabled, dt, attack, energy, hit, fog);
+  for (const { beam } of beams) beam.visible = !enabled;
+  dirty = true;
+};
 window.flushScene = () => {
   if (!dirty || !scene) return;
   renderer.render(scene, camera);
@@ -1296,6 +1315,8 @@ window.build = (r, mode, count) => {
       o.material?.dispose();
     });
   scene = new T.Scene();
+  wash.w = 0;
+  rig = r.id === "club" ? clubRig(scene, wash, gels) : null;
   pieces = [];
   beams = [];
   theme = themes[r.id];

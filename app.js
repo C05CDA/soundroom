@@ -487,7 +487,8 @@ function select(n) {
   r = rooms[n];
   mode = 0;
   $("cinemaControls").hidden = r.id !== "cinema";
-  $("tip").hidden = r.id === "cinema" || !!r.towers;
+  $("clubControls").hidden = r.id !== "club";
+  $("tip").hidden = r.id === "club" || r.id === "cinema" || !!r.towers;
   $("festivalControls").hidden = !r.towers;
   $("festivalBus").value = "full";
   if (r.towers)
@@ -681,7 +682,8 @@ let lastFrame = 0,
 const bins = new Uint8Array(512);
 function animate(time) {
   requestAnimationFrame(animate);
-  const dt = Math.min(0.09, (time - lastFrame) / 1000);
+  const elapsed = (time - lastFrame) / 1000;
+  const dt = Math.min(0.09, elapsed);
   lastFrame = time;
   if (document.querySelector("dialog[open]") && keys.size) halt();
   const down = (a, b) => +(keys.has(a) || keys.has(b));
@@ -723,8 +725,30 @@ function animate(time) {
       Math.round(10 * Math.min(1, energy * 0.75 + hit * 0.44)) * 10 + "%",
     );
   }
+  if (
+    r.id === "club" &&
+    source &&
+    !reduceMotion.matches &&
+    $("lighting").value !== "classic"
+  ) {
+    window.lightShow(
+      true,
+      Math.min(elapsed, 0.5),
+      time === lastHit,
+      energy,
+      hit,
+      $("lighting").value === "fog",
+    );
+  }
   window.flushScene();
 }
+function resetLights() {
+  window.lightShow(false);
+  $("lighting").disabled = reduceMotion.matches;
+}
+$("lighting").onchange = resetLights;
+reduceMotion.addEventListener("change", resetLights);
+resetLights();
 requestAnimationFrame(animate);
 $("help").onclick = () => document.querySelector("dialog").showModal();
 for (const id of ["dry", "wet"])
@@ -797,6 +821,7 @@ function stop() {
     source.stop();
     source.disconnect();
     source = null;
+    resetLights();
   }
   refreshSignals();
   $("play").textContent = "▶︎";
