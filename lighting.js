@@ -36,7 +36,7 @@ function softMap(smoke) {
   }
   return new T.CanvasTexture(canvas);
 }
-export function clubRig(scene, wash, colors) {
+export function clubRig(scene, wash, colors, effects) {
   const group = new T.Group();
   scene.add(group);
   group.visible = false;
@@ -101,6 +101,46 @@ export function clubRig(scene, wash, colors) {
         target: new T.Vector3(k, 0, 7 + row * 4),
       });
     }
+  // Two scanned fans share one line buffer. Keep them overhead.
+  const rays = new T.BufferGeometry();
+  const points = new T.BufferAttribute(new Float32Array(2 * 11 * 6), 3);
+  rays.setAttribute("position", points);
+  const laser = new T.LineSegments(
+    rays,
+    new T.LineBasicMaterial({
+      transparent: true,
+      blending: T.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  laser.frustumCulled = false;
+  group.add(laser);
+  const ball = new T.Mesh(
+    new T.SphereGeometry(0.48, 16, 12),
+    new T.ShaderMaterial({
+      vertexShader: `varying vec2 tile;void main(){tile=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader: `varying vec2 tile;void main(){
+vec2 p=tile*vec2(24.,14.);
+float shade=fract(sin(dot(floor(p),vec2(12.,73.)))*4321.);
+vec3 c=mix(vec3(.16,.18,.38),vec3(.99,.88,.79),shade);
+gl_FragColor=vec4(c*(.36+.64*step(.12,min(fract(p.x),fract(p.y)))),1.);}`,
+    }),
+  );
+  ball.position.set(0, 4.38, 5.3);
+  group.add(ball);
+  const jets = Array.from({ length: 28 }, () => sprite(cloud));
+  const blinders = Array.from({ length: 6 }, (_, i) => {
+    const lens = sprite(glow);
+    lens.position.set((i < 3 ? -1 : 1) * (2.5 + (i % 3) * 0.7), 3.7, 3.3);
+    lens.scale.setScalar(2.6);
+    return lens;
+  });
+  let lastFlash = -60,
+    lastJet = -30,
+    laserPower = 0,
+    mirror = 0,
+    dark = 1,
+    accent = 0;
   const goal = new T.Color();
   let beat = 0,
     period = 0.5,
@@ -109,7 +149,22 @@ export function clubRig(scene, wash, colors) {
     baseline = 0,
     burst = -20,
     phrase = -1;
-  return function run(enabled, dt, attack, energy, hit, fog) {
+  return function run(
+    enabled,
+    dt,
+    attack,
+    energy,
+    hit,
+    fog,
+    {
+      style = "auto",
+      flash = false,
+      grid,
+      relative = 1,
+      until = Infinity,
+      since = Infinity,
+    } = {},
+  ) {
     group.visible = enabled;
     if (!enabled) {
       wash.w = 0;
@@ -134,13 +189,112 @@ export function clubRig(scene, wash, colors) {
       0.05,
       Math.max(0.4, baseline * 1.22),
     );
+    if (Number.isFinite(grid)) beat = grid;
+    const bar = Math.floor(beat / 4);
     const section = Math.floor(beat / 8);
-    const [look, a, b, width] = cues[section % cues.length];
-    const fade = 1 - Math.exp(-dt * 3);
+    const slot = ((section % 8) + 8) % 8;
+    let [look, a, b, width] = cues[slot];
+    const build = Math.max(0, 1 - until / 4);
+    const drop = Math.max(0, 1 - since / 2);
+    const quiet = relative < 0.62;
+    const red = bar % 32 >= 24 && bar % 32 < 28 && drive > 0.6;
+    const disco =
+      style === "disco" || (style === "auto" && (quiet || slot === 5));
+    const film = style === "cinematic" || quiet;
+    const rave = style === "festival" || (style === "auto" && relative > 1.12);
+    if (style === "underground") {
+      a = 0x5d1bff;
+      b = 0xff0933;
+      width *= 0.55;
+      look = slot % 2 ? "cross" : "canopy";
+    }
+    if (disco) {
+      a = 0xff8721;
+      b = 0xff48ac;
+      look = slot % 2 ? "sweep" : "fan";
+    }
+    if (film) {
+      a = 0xff7430;
+      b = 0xffdb77;
+      look = "fan";
+      width = 0.64;
+    }
+    if (red || (style === "underground" && slot < 3)) {
+      a = 0xff0814;
+      b = 0xb00408;
+    }
+    if (drop > 0.2) {
+      look = "fan";
+      width = 0.76;
+    }
+    width *= 1 - 0.8 * build;
+    const fade = 1 - Math.exp(-dt * (film ? 0.62 : 3));
     colors[0].lerp(goal.setHex(a), fade);
     colors[1].lerp(goal.setHex(b), fade);
-    const phase = (beat * Math.PI) / 4;
-    const lift = look === "canopy" ? 0.58 : 1;
+    const phase = (beat * Math.PI) / (film ? 16 : 4);
+    const lift = film ? 0.6 : look === "canopy" ? 0.58 : 1;
+    dark += ((until < 0.68 ? 0.13 : 1) - dark) * (1 - Math.exp(-dt * 5));
+    mirror += (+disco - mirror) * fade;
+    ball.visible = mirror > 0.05;
+    ball.scale.setScalar(mirror);
+    ball.rotation.y = now * 0.72;
+    const fans =
+      !film && !disco && (rave || slot === 3 || slot === 6 || build > 0.3);
+    laserPower += ((fans ? 0.33 + 0.45 * drive : 0) - laserPower) * fade;
+    laser.visible = laserPower > 0.015;
+    laser.material.opacity = laserPower * dark;
+    laser.material.color.copy(colors[slot % 2]);
+    if (rave) laser.material.color.setHex(slot % 2 ? 0x00ff98 : 0x44eaff);
+    for (let i = 0; i < 22; i++) {
+      const side = i < 11 ? -1 : 1,
+        u = ((i % 11) - 5) / 5;
+      points.setXYZ(i * 2, side * 4, 4, 3.3);
+      points.setXYZ(
+        i * 2 + 1,
+        side * 2 + u * (6 - build * 4),
+        4 + 1.6 * Math.sin(phase + side + u * 0.6),
+        26,
+      );
+    }
+    points.needsUpdate = true;
+    const downbeat = section !== phrase && bar >= 4 && bar % 4 === 0;
+    if (
+      fog &&
+      now - lastJet > 17 &&
+      (drop > 0.8 || (rave && downbeat && drive > 0.65))
+    )
+      lastJet = now;
+    for (let i = 0; i < jets.length; i++) {
+      const p = jets[i],
+        age = now - lastJet - (i >> 1) * 0.056;
+      p.visible = fog && age >= 0 && age < 1.6;
+      if (!p.visible) continue;
+      p.position.set(
+        (i % 2 ? 1 : -1) * 3.1 + Math.sin(i) * age * 0.26,
+        1 + 4.4 * (1 - Math.exp(-age * 2.7)),
+        3.6 + age * 0.48,
+      );
+      p.scale.set(0.36 + age, 1.35 + age, 1);
+      p.material.opacity = 0.52 * (1 - age / 1.6) * dark;
+    }
+    if (!flash) lastFlash = -60;
+    if (
+      flash &&
+      !film &&
+      drive > 0.65 &&
+      now - lastFlash > 28 &&
+      (drop > 0.84 || downbeat)
+    )
+      lastFlash = now;
+    const age = now - lastFlash;
+    // Two short, localized pulses at half-second spacing. No full-screen flashing.
+    for (const lens of blinders) {
+      lens.visible = flash && age < 1;
+      lens.material.color.setHex(age < 0.5 ? 0xffd697 : 0xffffff);
+      lens.material.opacity = Math.max(0, 1 - (age % 0.5) * 4) * 0.85;
+    }
+    accent += ((look === "chase" || rave ? 1 : 0.22) - accent) * fade;
+    effects.set(now, mirror, accent, dark);
     if (section !== phrase) {
       phrase = section;
       if (section % 4 === 0 && now - burst > 13 && drive > 0.25 && fog)
@@ -154,7 +308,8 @@ export function clubRig(scene, wash, colors) {
     )
       burst = now;
     if (!fog) burst = -20;
-    const intensity = (0.18 + 0.65 * drive + 0.17 * hit) * lift;
+    const intensity =
+      (0.18 + 0.65 * drive + 0.17 * hit + 0.28 * drop) * lift * dark;
     wash.set(phase, intensity, hit, 1);
     for (const { beam, lens, pool, k, row, target } of heads) {
       const u = k / 4;
@@ -171,8 +326,12 @@ export function clubRig(scene, wash, colors) {
         x = u * 5 + wave * 3;
         z += 3 * swing;
       } else x *= 0.58 + 0.42 * swing;
+      x *= 1 - 0.88 * build;
       if (row) z = beam.position.z + 3 * swing;
-      target.lerp(dir.set(x, 0.03, z), 1 - Math.exp(-dt * (1.9 + drive * 2)));
+      target.lerp(
+        dir.set(x, 0.03, z),
+        1 - Math.exp(-dt * (1.9 + drive * 2 + build * 5)),
+      );
       dir.subVectors(target, beam.position);
       const radius =
         beam.scale.x + (width * (row ? 2 : 1) + 0.08 - beam.scale.x) * fade;
@@ -210,7 +369,8 @@ export function clubRig(scene, wash, colors) {
       p.scale.setScalar(0.3 + travel * 2 + age * 0.84);
       p.material.rotation = i + age * 0.25;
       p.material.color.copy(colors[i % 2]).lerp(goal.setHex(0xbbbbee), 0.33);
-      p.material.opacity = Math.min(1, age * 3) * (1 - age / 6) ** 2 * 0.19;
+      p.material.opacity =
+        Math.min(1, age * 3) * (1 - age / 6) ** 2 * 0.19 * dark;
     }
   };
 }

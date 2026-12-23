@@ -1029,3 +1029,21 @@ dialog label {
   height: 16px;
   border-inline: 5px solid #142129;
 }
+
+#showOptions {
+  width: 100%;
+  margin-top: 6px;
+  padding: 6px;
+  font-size: 11px;
+  color: var(--blue);
+}
+#showOptions[hidden] {
+  display: none;
+}
+#operator {
+  margin-left: 10px;
+}
+#flashes {
+  width: auto;
+  accent-color: #77f5ed;
+}

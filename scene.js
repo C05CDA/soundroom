@@ -23,6 +23,7 @@ window.speakerLights = (levels) => {
   }
 };
 let rig;
+const effects = new T.Vector4();
 const wash = new T.Vector4(0, 0, 0, 0);
 const gels = [new T.Color(0x27ecff), new T.Color(0x964aff)];
 const rhythm = new T.Vector3();
@@ -58,6 +59,7 @@ function material(r) {
     uniforms: {
       music: { value: rhythm },
       wash: { value: wash },
+      effects: { value: effects },
       gels: { value: gels },
       lamps: { value: lamps },
       mist: { value: rgb(theme[0]) },
@@ -104,7 +106,7 @@ function material(r) {
  gl_Position=p;
  }`,
     fragmentShader: `
- uniform vec3 gels[2]; uniform vec4 wash; uniform float lamps[12]; uniform vec3 music;uniform vec3 mist,key,rim;uniform float depth,span;
+ uniform vec3 gels[2]; uniform vec4 wash,effects; uniform float lamps[12]; uniform vec3 music;uniform vec3 mist,key,rim;uniform float depth,span;
  varying vec4 pigment; varying vec3 pos;varying vec3 norm;
  void main(){
  vec3 n=normalize(norm);
@@ -135,6 +137,23 @@ function material(r) {
  c*=.53+.25*wash.y;
  c+=gel*wash.y*(.14+.26*band+.08*wash.z);
  if(pigment.a>.5 && pigment.a<1.5)c=mix(c,gel*(.45+.84*band),.75);
+ float clock=effects.x;
+ if(pigment.a>.5 && pigment.a<1.5){
+ float pixel=sin(floor(pos.y*5.)*.46+floor(pos.z)*.77+abs(pos.x)*2.-wash.x*3.);
+ c+=gel*effects.z*smoothstep(.35,1.,pixel)*.66;
+ }
+ if(pos.y<.03||abs(pos.x)>8.3||pos.z<.7){
+ vec2 uv=pos.y<.03?pos.xz:(abs(pos.x)>8.3?pos.zy:pos.xy);
+ vec2 local=mod(uv,6.)-3.;
+ float rose=cos(6.*atan(local.y,local.x+.0001)+clock*1.7);
+ float ring=abs(length(local)-1.48-rose*.52);
+ c+=gel*(1.-smoothstep(.05,.24,ring))*wash.y*.43;
+ vec2 tiles=uv*1.85+vec2(sin(clock*.42+uv.y*.27),clock*.43);
+ float seed=fract(sin(dot(floor(tiles),vec2(13.7,46.3)))*763.);
+ float spot=length(fract(tiles)-.25-seed*.5);
+ c+=vec3(.99,.88,.69)*effects.y*step(.6,seed)*(1.-smoothstep(.03,.18,spot));
+ }
+ c*=effects.w;
  }
  float f=length(pos-cameraPosition)/depth;
  c=mix(c,mist,clamp(f*f*.65,0.,.86));
@@ -1285,9 +1304,9 @@ function person(x, y, z, base, i) {
 }
 // Render the final camera and music state only once per animation frame.
 let dirty = false;
-window.lightShow = (enabled, dt, attack, energy, hit, fog) => {
+window.lightShow = (enabled, dt, attack, energy, hit, fog, state) => {
   if (!rig) return;
-  rig(enabled, dt, attack, energy, hit, fog);
+  rig(enabled, dt, attack, energy, hit, fog, state);
   for (const { beam } of beams) beam.visible = !enabled;
   dirty = true;
 };
@@ -1316,7 +1335,7 @@ window.build = (r, mode, count) => {
     });
   scene = new T.Scene();
   wash.w = 0;
-  rig = r.id === "club" ? clubRig(scene, wash, gels) : null;
+  rig = r.id === "club" ? clubRig(scene, wash, gels, effects) : null;
   pieces = [];
   beams = [];
   theme = themes[r.id];

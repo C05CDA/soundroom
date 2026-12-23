@@ -738,6 +738,7 @@ function animate(time) {
       energy,
       hit,
       $("lighting").value === "fog",
+      showState(),
     );
   }
   window.flushScene();
@@ -745,8 +746,16 @@ function animate(time) {
 function resetLights() {
   window.lightShow(false);
   $("lighting").disabled = reduceMotion.matches;
+  $("showOptions").hidden =
+    $("lighting").value === "classic" || reduceMotion.matches;
+  if (reduceMotion.matches) $("flashes").checked = false;
+  $("flashes").disabled = reduceMotion.matches;
 }
 $("lighting").onchange = resetLights;
+$("showOptions").onclick = () => $("showDialog").showModal();
+$("operator").onchange = () =>
+  ($("showOptions").textContent =
+    $("operator").selectedOptions[0].text + " • Settings");
 reduceMotion.addEventListener("change", resetLights);
 resetLights();
 requestAnimationFrame(animate);
@@ -879,6 +888,7 @@ $("file").onchange = async (e) => {
     if (b.numberOfChannels > 2) throw Error();
     stop();
     offset = 0;
+    demoBuffer = null;
     buffer = b;
     if (b.numberOfChannels === 1) {
       buffer = ctx.createBuffer(2, b.length, b.sampleRate);
@@ -903,7 +913,74 @@ let levels = [];
 function time(t) {
   return Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
 }
+let score, analysisWorker;
+function prepareShow() {
+  analysisWorker?.terminate();
+  score = null;
+  const clip = buffer;
+  const levels = new Float32Array(Math.ceil(clip.duration * 100));
+  const l = clip.getChannelData(0),
+    r = clip.getChannelData(1);
+  const stride = clip.sampleRate / 100;
+  let i = 0;
+  function scan() {
+    if (clip !== buffer) return;
+    const end = Math.min(i + 2000, levels.length);
+    for (; i < end; i++) {
+      let power = 0;
+      for (
+        let j = Math.floor(i * stride);
+        j < Math.min(l.length, (i + 1) * stride);
+        j += 8
+      )
+        power += l[j] * l[j] + r[j] * r[j];
+      levels[i] = Math.sqrt((power * 4) / stride);
+    }
+    if (i < levels.length) return setTimeout(scan, 0);
+    const worker = (analysisWorker = new Worker("show-analysis.js"));
+    worker.onmessage = ({ data }) => {
+      if (clip === demoBuffer) {
+        data.period = 0.5;
+        data.offset = 0;
+      }
+      if (clip === buffer) score = data;
+      worker.terminate();
+    };
+    worker.postMessage(levels, [levels.buffer]);
+  }
+  scan();
+}
+function showState() {
+  const t = now();
+  const style = $("operator").value,
+    flash = $("flashes").checked;
+  if (!score) return { style, flash };
+  const { drops, offset: origin, period, levels, average } = score;
+  const loops = Math.floor(
+    (ctx.currentTime - start + offset) / buffer.duration,
+  );
+  const next = drops.find((d) => d > t) ?? Infinity;
+  const prior = drops.findLast((d) => d <= t) ?? -Infinity;
+  const i = Math.floor(t * 100);
+  let mean = 0;
+  const a = Math.max(0, i - 60),
+    b = Math.min(levels.length, i + 40);
+  for (let j = a; j < b; j++) mean += levels[j];
+  const relative = mean / (b - a) / Math.max(0.0001, average);
+  return {
+    style,
+    flash,
+    grid:
+      (t - origin) / period +
+      loops * Math.max(4, 4 * Math.round(buffer.duration / period / 4)),
+    until: next - t,
+    since: t - prior,
+    relative,
+  };
+}
+
 function peaks() {
+  prepareShow();
   $("duration").textContent = time(buffer.duration);
   const data = buffer.getChannelData(0);
   levels = Array.from({ length: 500 }, (_, i) => {
@@ -937,7 +1014,8 @@ function draw() {
   }
 }
 select(0);
-buffer = demo();
+let demoBuffer = demo();
+buffer = demoBuffer;
 peaks();
 draw();
 setInterval(draw, 60);

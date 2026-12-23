@@ -53,14 +53,15 @@
         <small id="num"></small>
         <h1 id="title"></h1>
       </section>
-      <label id="clubControls" hidden
-        >Club lighting
-        <select id="lighting">
+      <div id="clubControls" hidden>
+        Club lighting
+        <select id="lighting" aria-label="Club lighting">
           <option value="classic">Classic</option>
           <option value="show">Live show</option>
           <option value="fog">Live show + fog</option>
         </select>
-      </label>
+        <button id="showOptions" hidden>Auto • Settings</button>
+      </div>
       <label id="cinemaControls" hidden
         >Cinema mix
         <select id="cinemaBus" aria-label="Cinema mix">
@@ -190,6 +191,34 @@
         the right side. Mono room sums both channels into a single speaker.
         Speaker responses are estimates. Car and SUV use door speakers and
         pillar tweeters. Cinema derives center and surround signals from stereo.
+      </p>
+    </dialog>
+    <dialog id="showDialog" aria-labelledby="showTitle">
+      <form method="dialog"><button style="float: right">Done ×</button></form>
+      <h2 id="showTitle">Light jockey</h2>
+      <label
+        >Lighting style
+        <select id="operator">
+          <option value="auto">Auto</option>
+          <option value="underground">Underground</option>
+          <option value="festival">Festival</option>
+          <option value="disco">Disco</option>
+          <option value="cinematic">Cinematic</option>
+        </select></label
+      >
+      <p>
+        Auto follows the track. Try Underground for deep reds, Festival for
+        laser fans, Disco for mirror-ball reflections or Cinematic for slow
+        golden sweeps.
+      </p>
+      <p>Choose Live show + fog to include CO₂ jets on drops.</p>
+      <label
+        ><input id="flashes" type="checkbox" autocomplete="off" /> Enable strobe
+        and blinders</label
+      >
+      <p>
+        Flashing lights can trigger seizures. Leave this off if you are
+        sensitive to flashes.
       </p>
     </dialog>
     <script src="room.js"></script>

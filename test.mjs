@@ -92,3 +92,23 @@ for (const [name, length] of [
 console.log(
   "Measured room lengths, channel pairs and mirrored rotations passed.",
 );
+
+// Exercise the lighting worker with a synthetic 120 BPM track and a quiet break.
+const { runInNewContext } = await import("node:vm");
+let result;
+const sandbox = {
+  postMessage: (data) => {
+    result = data;
+  },
+};
+runInNewContext(await readFile("show-analysis.js", "utf8"), sandbox);
+const envelope = Float32Array.from(
+  { length: 2400 },
+  (_, i) => (i % 50 < 5 ? 0.8 : 0.2) * (i >= 800 && i < 1200 ? 0.05 : 1),
+);
+sandbox.onmessage({ data: envelope });
+assert.equal(result.period, 0.5);
+assert(result.drops.some((t) => Math.abs(t - 12) < 0.1));
+sandbox.onmessage({ data: new Float32Array(400) });
+assert.equal(result.drops.length, 0);
+console.log("Lighting tempo, drop lookahead and silence passed.");
