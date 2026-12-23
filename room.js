@@ -4447,10 +4447,6 @@ gl_FragColor=vec4(c*(.36+.64*step(.12,min(fract(p.x),fract(p.y)))),1.);}`}));d.p
  }
  if(pos.y<.03||abs(pos.x)>8.3||pos.z<.7){
  vec2 uv=pos.y<.03?pos.xz:(abs(pos.x)>8.3?pos.zy:pos.xy);
- vec2 local=mod(uv,6.)-3.;
- float rose=cos(6.*atan(local.y,local.x+.0001)+clock*1.7);
- float ring=abs(length(local)-1.48-rose*.52);
- c+=gel*(1.-smoothstep(.05,.24,ring))*wash.y*.43;
  vec2 tiles=uv*1.85+vec2(sin(clock*.42+uv.y*.27),clock*.43);
  float seed=fract(sin(dot(floor(tiles),vec2(13.7,46.3)))*763.);
  float spot=length(fract(tiles)-.25-seed*.5);
