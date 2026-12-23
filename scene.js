@@ -12,6 +12,17 @@ const sides = [-1, 1],
   amber = 0xff963d,
   pink = 0xff4479;
 let scene, pieces, pose, theme;
+const lamps = new Float32Array(12);
+window.speakerLights = (levels) => {
+  for (let i = 0; i < levels.length; i++) {
+    if (Math.abs(lamps[i] - levels[i]) > 0.015 || (!levels[i] && lamps[i])) {
+      lamps[i] = levels[i];
+      dirty = true;
+    }
+  }
+  const active = pose && pose[2] > 32;
+  for (let i = 0; i < 2; i++) lamps[10 + i] = active ? levels[i] * 0.75 : 0;
+};
 const rhythm = new T.Vector3();
 let dancer = null,
   beams = [];
@@ -39,6 +50,7 @@ function material(r) {
   return new T.ShaderMaterial({
     uniforms: {
       music: { value: rhythm },
+      lamps: { value: lamps },
       mist: { value: rgb(theme[0]) },
       depth: { value: r.d },
       key: { value: rgb(theme[1]) },
@@ -55,6 +67,17 @@ function material(r) {
  pos=position;norm=normal;pigment=paint;
  vec3 point=position;
  // Phase varies by person. Feet stay grounded while legs bend and shoulders sway.
+ if(motion.x<0.){
+   // Pivot the seated head around the neck. Each listener keeps an individual phase.
+   float phase=-motion.x;
+   float nod=music.y*(.18+.16*sin(phase))+music.z*.26*sin(music.x*3.1+phase);
+   float tilt=music.z*.34*sin(music.x*1.9+phase);
+   vec2 local=position.yz-motion.yz;
+   local.x+=.18;
+   point.yz=mat2(cos(nod),-sin(nod),sin(nod),cos(nod))*local+motion.yz-vec2(.18,0.);
+   point.x+=tilt*local.x;
+   point.y-=.03*music.y*(.7+.3*cos(phase));
+ }
  if(motion.x>0.){
    float phase=motion.x;
    float hit=music.y*(.65+.32*sin(phase));
@@ -72,7 +95,7 @@ function material(r) {
  gl_Position=p;
  }`,
     fragmentShader: `
- uniform vec3 music;uniform vec3 mist,key,rim;uniform float depth,span;
+ uniform float lamps[12]; uniform vec3 music;uniform vec3 mist,key,rim;uniform float depth,span;
  varying vec4 pigment; varying vec3 pos;varying vec3 norm;
  void main(){
  vec3 n=normalize(norm);
@@ -82,7 +105,12 @@ function material(r) {
  vec3 light=mix(key,rim,t);
  float bright=.6+.24*n.y+.16*n.z-.1*n.x;
  vec3 c=pigment.rgb*(bright+.36*light+noise*.115);
- if(pigment.a>2.5){
+ if(pigment.a<-.5){
+   float signal=lamps[int(-pigment.a-.5)];
+   float threshold=fract(-pigment.a+.001)*1.6;
+   signal*=smoothstep(threshold,threshold+.09,signal);
+   c=pigment.rgb*(.12+1.6*signal)+vec3(.18*signal);
+ }else if(pigment.a>2.5){
  float bar=music.z*8.+music.y*4.+sin(music.x*8.+floor(pos.x*10.))*1.4;
  c=pigment.rgb*(.18+.82*step(pigment.a-3.,bar));
  }else if(pigment.a>1.5){
@@ -91,7 +119,7 @@ function material(r) {
  }else if(pigment.a>.5)c=pigment.rgb*(.94+.16*music.y+.12*music.z);
 
  else c+=light*.1*max(0.,dot(n,normalize(vec3(-pos.x,.7,1.))));
- if(pigment.a<.5)c+=light*.1*music.y*max(0.,n.y+.2);
+ if(pigment.a>=0.&&pigment.a<.5)c+=light*.1*music.y*max(0.,n.y+.2);
  float f=length(pos-cameraPosition)/depth;
  c=mix(c,mist,clamp(f*f*.65,0.,.86));
  vec2 p=mod(floor(gl_FragCoord.xy),4.);
@@ -146,16 +174,20 @@ function speaker(x, y, z, w, on = true, rot = 0) {
   box(0, 0, 0, w * 0.925, w * 1.44, 0.016, 0x35354a);
   driver(0, -w * 0.205, 0.016, w * 0.392, on);
   driver(0, w * 0.408, 0.016, w * 0.17, false);
-  box(
-    w * 0.32,
-    -w * 0.65,
-    0.024,
-    w * 0.094,
-    w * 0.032,
-    0.02,
-    on ? cyan : 0x111222,
-    1,
-  );
+  if (on) {
+    const tag = x > 0 ? -2 : -1;
+    for (let i = -1; i <= 1; i++)
+      box(
+        w * (0.235 + i * 0.086),
+        -w * 0.66,
+        0.025,
+        w * 0.066,
+        w * 0.047,
+        0.02,
+        cyan,
+        tag - (i + 1) * 0.14,
+      );
+  }
   for (let i = start; i < pieces.length; i++)
     pieces[i].rotateY(rot).translate(x, y, z);
 }
@@ -442,6 +474,17 @@ function vehicle(r) {
           0.006,
           0x444459,
         );
+      const channel = (type === "front" ? 0 : high ? 6 : 8) + (s > 0 ? 1 : 0);
+      box(
+        0,
+        -radius * 0.56,
+        0.035,
+        radius * 0.81,
+        0.017,
+        0.007,
+        type === "front" ? cyan : amber,
+        -1 - channel,
+      );
       for (let i = first; i < pieces.length; i++)
         pieces[i]
           .rotateY((-s * Math.PI) / 2)
@@ -510,7 +553,16 @@ function array(x, y, z, scale, n) {
     );
     for (let t of sides)
       disc(t * 0.295 * scale, 0, 0.055 * scale, 0.18 * scale, black);
-    box(0, 0, 0.058 * scale, 0.056 * scale, 0.18 * scale, 0.02, cyan, 1);
+    box(
+      0,
+      0,
+      0.058 * scale,
+      0.094 * scale,
+      0.24 * scale,
+      0.02,
+      cyan,
+      -(z === 30 ? 11 : 1) - (x > 0 ? 1 : 0),
+    );
     for (let i = first; i < pieces.length; i++)
       pieces[i]
         .rotateX(0.1 + curve * 0.13)
@@ -543,6 +595,20 @@ function venue(r, count) {
     for (const offset of [-span, 0, span]) speaker(offset, sy, sz, 1.44);
     box(0, 4, sz + 0.39, 13.4, 6.96, 0.14);
     panel(0, 4, sz + 0.475, 13.08, 6.51, "night");
+    for (const i of [-1, 0, 1]) {
+      for (let j = -2; j <= 2; j++)
+        box(
+          i * span + j * 0.17,
+          0.625,
+          sz + 0.62,
+          0.135,
+          0.064,
+          0.03,
+          i ? cyan : amber,
+          (i === 0 ? -3 : i === 1 ? -2 : -1) - Math.abs(j) * 0.12,
+        );
+    }
+    box(0, 0.39, sz + 0.63, 0.69, 0.05, 0.024, pink, -6);
     for (let j = -10; j <= 10; j++)
       box(j * 0.77, 0.45, sz + 0.43, 0.742, 0.9, 0.32, 0x211323);
     for (const [type, width, height, depth] of r.extra) {
@@ -553,7 +619,18 @@ function venue(r, count) {
         box(0, 0, 0.032, 0.64, 0.76, 0.045, 0x353142);
         for (let i = -5; i <= 5; i++)
           box(0, i * 0.06, 0.06, 0.56, 0.022, 0.01, black);
-        box(0, -0.343, 0.066, 0.094, 0.022, 0.01, cyan, 1);
+        // Amber strips face the seating area, including on the rear wall.
+        for (let j = -1; j <= 1; j++)
+          box(
+            j * 0.156,
+            -0.34,
+            0.073,
+            0.124,
+            0.058,
+            0.021,
+            amber,
+            (s > 0 ? -5 : -4) - (j + 1) * 0.1,
+          );
         for (let i = first; i < pieces.length; i++)
           pieces[i]
             .rotateX(0.26)
@@ -625,6 +702,7 @@ function venue(r, count) {
   if (id !== "cinema")
     for (let j = -1; j <= 1; j++) {
       box(j * 1.31, 0.67, sz - 0.41, 1.29, 1.34, 1.1);
+      box(j * 1.31, 1.27, sz + 0.22, 0.46, 0.057, 0.026, pink, -6);
       driver(j * 1.31, 0.67, sz + 0.16, 0.52, false);
     }
   for (let s of sides) {
@@ -738,6 +816,7 @@ function person(x, y, z, base, i) {
     );
     dancer = [0.1 + random(x + z) * 6.28, y, 0];
   }
+  if (base) dancer = [-0.1 - random(x * 11 + z) * 6.28, y, z];
   const col = [0x342057, 0x222141, 0x82324f, 0x245066, 0x24172d][i % 5];
   add(new T.IcosahedronGeometry(0.137), x, y, z, 0x71434c);
   add(
@@ -747,6 +826,7 @@ function person(x, y, z, base, i) {
     z + 0.01,
     i % 3 ? black : 0x492b41,
   );
+  if (base) dancer = null;
   add(new T.CylinderGeometry(0.217, 0.146, 0.56, 6), x, y - 0.414, z, col);
   if (base === 0)
     for (let side of sides) {
@@ -782,13 +862,7 @@ window.pulse = (time, hit, energy) => {
     beam.position.y = y - Math.cos(a) * length;
     beam.material.opacity = 0.145 + hit * 0.088;
   }
-  if (
-    beams.length ||
-    theme === themes.studio ||
-    theme === themes.car ||
-    theme === themes.suv
-  )
-    dirty = true;
+  dirty = true;
 };
 window.build = (r, mode, count) => {
   if (scene)

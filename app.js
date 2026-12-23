@@ -272,6 +272,13 @@ function update() {
   $("yaw").style.setProperty("--fill", (yaw / Math.PI + 1) * 50 + "%");
   const distance = Math.hypot(x, z - sz, y - sy);
   $("dist").textContent = distance.toFixed(1) + " m";
+  refreshSignals();
+  $("subRow").hidden = r.h <= 4;
+  if (!fx) $("status").textContent = r.name + " • Ready";
+  if (fx) spatialize(span, sy, sz, y, distance);
+}
+function drawMap() {
+  const [span, sy, sz] = speaker();
   const m = $("map").getContext("2d");
   m.clearRect(0, 0, 340, 240);
   m.strokeStyle = "#3e3860";
@@ -284,17 +291,7 @@ function update() {
     m.lineTo(338, i * 39 + 2);
     m.stroke();
   }
-  for (const [kind, sx, , depth] of [["main", span, sy, sz], ...r.extra]) {
-    const radius = kind === "main" ? 8 : 5;
-    m.fillStyle = kind === "main" ? "#77f5ed" : "#ffb964";
-    for (const sign of [-1, 1])
-      m.fillRect(
-        170 + (sign * sx * 336) / r.w - radius,
-        2 + (depth * 234) / r.d - radius,
-        radius * 2,
-        radius * 2,
-      );
-  }
+  speakerMap(m, span, sy, sz);
   m.save();
   m.translate(170 + (x * 336) / r.w, (z * 234) / r.d + 2);
   m.rotate(yaw);
@@ -308,9 +305,6 @@ function update() {
   m.arc(0, 0, 10, 0, Math.PI * 2);
   m.fill();
   m.restore();
-  $("subRow").hidden = r.h <= 4;
-  if (!fx) $("status").textContent = r.name + " • Ready";
-  if (fx) spatialize(span, sy, sz, y, distance);
 }
 let destination,
   vx = 0,
@@ -335,6 +329,9 @@ function select(n) {
   room = n;
   r = rooms[n];
   mode = 0;
+  $("cinemaControls").hidden = r.id !== "cinema";
+  $("tip").hidden = r.id === "cinema";
+  $("cinemaBus").value = "full";
   $("title").textContent = r.name;
   $("num").textContent = "0" + (n + 1) + " / 09";
   Array.from($("rooms").children).forEach((el, i) => {
@@ -546,6 +543,7 @@ function animate(time) {
     } else lowAvg = 0;
     energy += (level - energy) * (1 - Math.exp(-dt * 9));
     hit *= Math.exp(-dt * 6.8);
+    refreshSignals();
     if (!reduceMotion.matches) window.pulse(clock, hit, energy);
     $("meter").style.setProperty(
       "--level",
@@ -627,6 +625,7 @@ function stop() {
     source.disconnect();
     source = null;
   }
+  refreshSignals();
   $("play").textContent = "▶︎";
   $("play").ariaLabel = "Play";
 }

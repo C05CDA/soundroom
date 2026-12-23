@@ -1,0 +1,119 @@
+// Feed coefficients are shared with the impulse builder. Side and rear
+// cabinets share stereo buses, with a different delay for each cabinet.
+const feeds = new Float32Array(10);
+const routing = () => {
+  const cinema = r.id === "cinema";
+  const monitor = cinema ? $("cinemaBus").value : "full";
+  return {
+    screen: monitor !== "surround",
+    main: cinema ? 0.77 : 1,
+    center: 0.22,
+    same: monitor === "screen" ? 0 : 0.132,
+    cross: monitor === "screen" ? 0 : -0.036,
+  };
+};
+let probes;
+function connectMeters(input, sub) {
+  const splitter = ctx.createChannelSplitter(2);
+  input.connect(splitter);
+  probes = [splitter, splitter, sub].map((node, i) => {
+    const reader = new AnalyserNode(ctx, { fftSize: 1024 });
+    node.connect(reader, i === 1 ? 1 : 0);
+    return { reader, block: new Float32Array(1024) };
+  });
+}
+function measureFeeds() {
+  feeds.fill(0);
+  if (!probes || !source || bypass || master.gain.value < 0.0001) return;
+  const { main, screen, center, same, cross } = routing();
+  const [left, right, bass] = probes.map(({ reader, block }) => {
+    reader.getFloatTimeDomainData(block);
+    return block;
+  });
+  const subEnabled = r.h > 4 && Number($("sub").value) > 0;
+  let lLow = 0,
+    rLow = 0;
+  for (let j = 0; j < left.length; j++) {
+    const a = left[j],
+      b = right[j];
+    lLow += 0.27 * (a - lLow);
+    rLow += 0.27 * (b - rLow);
+    if (screen) {
+      feeds[0] += (r.auto ? 0.97 * lLow : a * main) ** 2;
+      feeds[1] += (r.auto ? 0.97 * rLow : b * main) ** 2;
+      feeds[2] += ((a + b) * center) ** 2;
+      if (subEnabled) feeds[5] += bass[j] ** 2;
+    }
+    feeds[3] += (a * same + b * cross) ** 2;
+    feeds[4] += (b * same + a * cross) ** 2;
+    feeds[6] += (0.89 * (a - lLow)) ** 2;
+    feeds[7] += (0.89 * (b - rLow)) ** 2;
+    feeds[8] += (0.47 * a) ** 2;
+    feeds[9] += (0.47 * b) ** 2;
+  }
+  for (let i = 0; i < feeds.length; i++) {
+    const rms = Math.sqrt(feeds[i] / left.length);
+    feeds[i] = clamp((20 * Math.log10(rms + 1e-8) + 64) / 52, 0, 1);
+    if (reduceMotion.matches && feeds[i] > 0) feeds[i] = 0.75;
+  }
+}
+function speakerMap(m, span, sy, sz) {
+  const list = [["main", span, sy, sz], ...r.extra];
+  if (r.h > 4) list.push(["sub", 0, 0.67, sz]);
+  if (r.id === "festival") list.push(["tower", span * 0.63, 4, 30]);
+  for (const [kind, width, , depth] of list) {
+    for (const sign of width ? [-1, 1] : [1]) {
+      const channel = sign === 1 ? 1 : 0;
+      const bus = {
+        main: channel,
+        center: 2,
+        side: 3 + channel,
+        back: 3 + channel,
+        sub: 5,
+        high: 6 + channel,
+        rear: 8 + channel,
+        tower: channel,
+      }[kind];
+      const strength =
+        kind === "tower" ? (z > 32 ? feeds[bus] * 0.75 : 0) : feeds[bus];
+      const color =
+        kind === "main" ? "#77f5ed" : kind === "sub" ? "#fc81af" : "#ffb964";
+      const a = 170 + (sign * width * 310) / r.w,
+        // Stack the screen center and the subwoofer vertically so both remain visible.
+        b = kind === "sub" && r.id === "cinema" ? 59 : 12 + (depth * 216) / r.d;
+      const radius = kind === "main" ? 7 : 5;
+      m.strokeStyle = m.fillStyle = color;
+      m.lineWidth = 2;
+      m.strokeRect(a - radius, b - radius, radius * 2, radius * 2);
+      if (strength > 0) {
+        m.fillRect(a - radius, b - radius, 2 * radius, 2 * radius);
+        m.globalAlpha = 0.16 * strength;
+        m.fillRect(
+          a - radius - 5,
+          b - radius - 5,
+          2 * radius + 10,
+          2 * radius + 10,
+        );
+        m.globalAlpha = 0.35 + strength * 0.6;
+        m.beginPath();
+        m.arc(a, b, radius + 4 + strength * 10, 0, 2 * Math.PI);
+        m.stroke();
+        m.globalAlpha = 1;
+      }
+    }
+  }
+}
+function refreshSignals() {
+  measureFeeds();
+  window.speakerLights(feeds);
+  drawMap();
+  $("feedState").textContent = bypass
+    ? "BYPASS"
+    : feeds.some((v) => v > 0)
+      ? "LIVE"
+      : "IDLE";
+}
+document.getElementById("cinemaBus").onchange = () => {
+  if (bypass) $("wet").click();
+  else update();
+};

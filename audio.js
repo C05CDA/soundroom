@@ -88,6 +88,7 @@ async function init() {
     .connect(subDelay)
     .connect(subLevel)
     .connect(processed);
+  connectMeters(cut, subLevel);
   late = level();
   sendDelay = ctx.createDelay();
   send = level(1);
@@ -217,6 +218,7 @@ function spatialize(span, sy, sz, y, distance) {
     target(f.Q, clamp((freq * r.rt) / 2.2, 3, 14));
     target(f.gain, pressure * weight * (1 - blend));
   });
+  const mix = routing();
   const hasSub = r.h > 4;
   const crossover = r.id === "cinema" ? 80 : r.id === "club" ? 102 : 88;
   target(
@@ -238,7 +240,7 @@ function spatialize(span, sy, sz, y, distance) {
   // The second-order low-pass needs polarity reversal at the crossover.
   target(
     subLevel.gain,
-    hasSub
+    hasSub && mix.screen
       ? -($("sub").value / 100) *
           clamp((r.seats[0][2] - sz) / subDistance, 0.35, 1.34)
       : 0,
@@ -261,7 +263,12 @@ function spatialize(span, sy, sz, y, distance) {
   const ambience = $("ambience").value / 100;
   target(
     late.gain,
-    ambience * (1 - blend) * r.reflect * (1 - 0.45 * people) * 0.83,
+    +mix.screen *
+      ambience *
+      (1 - blend) *
+      r.reflect *
+      (1 - 0.45 * people) *
+      0.83,
   );
   target(roomTails.control.gain, room === 0 ? blend * 0.235 * ambience : 0);
   target(
@@ -269,6 +276,7 @@ function spatialize(span, sy, sz, y, distance) {
     room === 2 ? blend * 0.177 * ambience * (1 - people * 0.44) : 0,
   );
   pending = {
+    mix,
     r,
     x,
     y,

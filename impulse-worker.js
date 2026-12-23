@@ -206,17 +206,22 @@ function calculate(state, hrir, recording) {
         else path(sign * span, height, depth, 0.47, 0.68, 0);
       }
     } else if (r.id === "cinema") {
-      // Stereo upmix: shared center and delayed, predominantly difference surrounds.
-      path(sx, sy, sz, 0.77, 0.94, 0);
+      // Each surround gets its own side plus a small stereo difference component.
+      const { screen, main, center, same, cross } = state.mix;
+      if (screen) path(sx, sy, sz, main, 0.94, 0);
       for (const [type, width, height, depth] of r.extra) {
-        if (type === "center") path(0, height, depth, 0.22, 0.93, 0);
+        if (type === "center")
+          path(0, height, depth, screen ? center : 0, 0.93, 0);
         else {
-          const delay = type === "side" ? 5.4 : 7.8;
-          path(sign * width, height, depth, 0.091, 0.8, 0, delay, "surround");
-          path(-sign * width, height, depth, -0.064, 0.8, 0, delay, "surround");
+          // Stagger arrivals along the walls to avoid a single summed echo.
+          const delay =
+            type === "side" ? 5.4 + (depth - 6) * 0.19 : 9.2 + width * 0.24;
+          path(sign * width, height, depth, same, 0.8, 0, delay, "surround");
+          path(-sign * width, height, depth, cross, 0.8, 0, delay, "surround");
         }
       }
     } else path(sx, sy, sz, 1, 1, 0);
+    if (!state.mix.screen) continue;
     const mirrors = [
       [-r.w - sx, sy, sz, 0],
       [r.w - sx, sy, sz, 0],

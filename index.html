@@ -53,10 +53,18 @@
         <small id="num"></small>
         <h1 id="title"></h1>
       </section>
+      <label id="cinemaControls" hidden
+        >Cinema mix
+        <select id="cinemaBus" aria-label="Cinema mix">
+          <option value="full">Full room</option>
+          <option value="screen">Screen + sub</option>
+          <option value="surround">Surrounds only</option>
+        </select></label
+      >
       <div id="tip"><kbd>DRAG</kbd> Look &nbsp; <kbd>WASD</kbd> Walk</div>
       <div id="stick" aria-label="Drag to walk" role="group"><span></span></div>
       <aside>
-        <div class="scope">Floor map <span>+</span></div>
+        <div class="scope">Floor map <span id="feedState">IDLE</span></div>
         <canvas
           width="340"
           height="240"
@@ -145,9 +153,11 @@
         walk. Double-click the scene to face forward.
       </p>
       <p>
-        Compare listening positions below the scene. The map marks main speakers
-        in cyan and additional speakers in amber. Original bypasses the room.
-        Headphone EQ applies to both modes.
+        Compare listening positions below the scene. The map shows mains in
+        cyan, additional speakers in amber and the subwoofer in pink. Outlines
+        show placement. Filled lights show signal and rings indicate level. In
+        Cinema, choose Surrounds only to check the side and rear speakers.
+        Original bypasses the room. Headphone EQ applies to both modes.
       </p>
       <p>
         Audio settings include head profiles, headphone EQ and camera tracking.
@@ -209,6 +219,7 @@
       >
     </dialog>
     <script src="audio.js"></script>
+    <script src="signals.js"></script>
     <script src="app.js"></script>
     <script src="settings.js"></script>
   </body>

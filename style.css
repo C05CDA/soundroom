@@ -981,3 +981,51 @@ dialog label {
       0 2px #161636;
   }
 }
+#cinemaControls {
+  position: absolute;
+  z-index: 1;
+  bottom: 7%;
+  left: 3vw;
+  background: #15142aee;
+  box-shadow:
+    0 0 0 2px #625e83,
+    4px 4px #0e0e1e;
+  padding: 10px;
+  color: #ffbe7b;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  font: bold 11px monospace;
+}
+#cinemaBus {
+  display: block;
+  width: 178px;
+  margin-top: 7px;
+}
+#feedState {
+  font-size: 10px;
+  color: #f6cb90;
+}
+@media (max-width: 850px), (pointer: coarse) {
+  #cinemaControls {
+    bottom: auto;
+    top: calc(6% + 76px);
+    padding: 6px;
+    font-size: 10px;
+  }
+  #cinemaBus {
+    font-size: 10px;
+    width: 144px;
+    margin-top: 4px;
+    padding-block: 7px;
+  }
+}
+#play[aria-label="Pause"] {
+  font-size: 0;
+}
+#play[aria-label="Pause"]:after {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 16px;
+  border-inline: 5px solid #142129;
+}

@@ -10,10 +10,18 @@ Movement uses continuous acceleration and braking. On touchscreens use the lower
 
 - Try Studio → Nearfields → Mix position, then Theatre → Stalls. These presets use measured rotating binaural room responses. Use Audio to compare Hybrid against Modeled only.
 - Moving away from those spots or looking up or down blends into a geometric model. All other seats and rooms are simulations. D1 and D2 change the directional filters on modeled paths.
-- In Car and SUV, the front signal splits between door woofers and high-mounted tweeters, with quieter rear door speakers. Cinema uses a stereo-derived center and delayed difference signals in the wall surrounds. This is a stereo upmix, not discrete multichannel decoding.
+- In Car and SUV, the front signal splits between door woofers and high-mounted tweeters, with quieter rear door speakers. Cinema uses a stereo-derived center and delayed stereo signals with an added difference component in the wall surrounds. This is a stereo upmix, not discrete multichannel decoding.
 - Change monitors in Studio or set the audience density and mono subwoofer level in the larger venues. Adjust late reverb separately.
 - Select an optional headphone EQ preset in Audio. It affects both Original and Room. Keep it off if using separate headphone correction.
 - Optional head tracking downloads MediaPipe and a face model, then requests camera access. Look straight ahead when starting. Recenter or stop in Audio. The camera stops when the page is hidden. Video frames stay local.
+
+## Checking playback
+
+In Cinema, use Full room, Screen + sub, and Surrounds only to compare the speaker groups. Surrounds only isolates the delayed wall feeds and suppresses front reflections, bass management output and diffuse reverb. The same-side gain is 0.132 and opposite-side gain is −0.036 per cabinet. A centered signal therefore reaches both walls.
+
+Cabinet lights and floor-map rings show estimated feed activity before propagation and headphone correction. They use post-EQ samples, routing coefficients and the mono subwoofer output. Speakers sharing a feed light together. Icons are cyan for mains, amber for additional speakers and pink for the subwoofer. Original bypasses all virtual speakers.
+
+Standing listeners move with bass hits and seated listeners nod more gently. The system reduced-motion preference disables the character motion and holds active lights steady.
 
 ## Signal path
 
