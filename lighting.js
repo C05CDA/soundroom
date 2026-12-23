@@ -1,3 +1,4 @@
+import { flashController } from "./strobe.mjs";
 import * as T from "three";
 
 // A short repeating cue sheet. Changes land on eight-beat boundaries.
@@ -135,8 +136,8 @@ gl_FragColor=vec4(c*(.36+.64*step(.12,min(fract(p.x),fract(p.y)))),1.);}`,
     lens.scale.setScalar(2.6);
     return lens;
   });
-  let lastFlash = -60,
-    lastJet = -30,
+  const flashes = flashController();
+  let lastJet = -30,
     laserPower = 0,
     mirror = 0,
     dark = 1,
@@ -167,6 +168,7 @@ gl_FragColor=vec4(c*(.36+.64*step(.12,min(fract(p.x),fract(p.y)))),1.);}`,
   ) {
     group.visible = enabled;
     if (!enabled) {
+      flashes(now, false, false);
       wash.w = 0;
       return;
     }
@@ -233,7 +235,8 @@ gl_FragColor=vec4(c*(.36+.64*step(.12,min(fract(p.x),fract(p.y)))),1.);}`,
     colors[1].lerp(goal.setHex(b), fade);
     const phase = (beat * Math.PI) / (film ? 16 : 4);
     const lift = film ? 0.6 : look === "canopy" ? 0.58 : 1;
-    dark += ((until < 0.68 ? 0.13 : 1) - dark) * (1 - Math.exp(-dt * 5));
+    const blackout = until < 0.68;
+    dark += ((blackout ? 0.13 : 1) - dark) * (1 - Math.exp(-dt * 5));
     mirror += (+disco - mirror) * fade;
     ball.visible = mirror > 0.05;
     ball.scale.setScalar(mirror);
@@ -277,21 +280,16 @@ gl_FragColor=vec4(c*(.36+.64*step(.12,min(fract(p.x),fract(p.y)))),1.);}`,
       p.scale.set(0.36 + age, 1.35 + age, 1);
       p.material.opacity = 0.52 * (1 - age / 1.6) * dark;
     }
-    if (!flash) lastFlash = -60;
-    if (
-      flash &&
-      !film &&
-      drive > 0.65 &&
-      now - lastFlash > 28 &&
-      (drop > 0.84 || downbeat)
-    )
-      lastFlash = now;
-    const age = now - lastFlash;
-    // Two short, localized pulses at half-second spacing. No full-screen flashing.
+    const pulse = flashes(
+      now,
+      flash,
+      blackout,
+      downbeat && !film && drive > 0.65 && until > 4 && since > 3,
+    );
     for (const lens of blinders) {
-      lens.visible = flash && age < 1;
-      lens.material.color.setHex(age < 0.5 ? 0xffd697 : 0xffffff);
-      lens.material.opacity = Math.max(0, 1 - (age % 0.5) * 4) * 0.85;
+      lens.visible = pulse > 0;
+      lens.material.color.setHex(since < 3 ? 0xffffff : 0xffd697);
+      lens.material.opacity = pulse * 0.85;
     }
     accent += ((look === "chase" || rave ? 1 : 0.22) - accent) * fade;
     effects.set(now, mirror, accent, dark);
@@ -345,6 +343,9 @@ gl_FragColor=vec4(c*(.36+.64*step(.12,min(fract(p.x),fract(p.y)))),1.);}`,
           : 0.82 + 0.18 * wave);
       const color = colors[(Math.abs(k) + row) % 2];
       beam.material.uniforms.gel.value.copy(color);
+      if (!row && pulse && since < 3) {
+        beam.material.uniforms.gel.value.lerp(goal.setHex(0xffffff), pulse);
+      }
       beam.material.uniforms.power.value = power * 0.78;
       lens.material.color.copy(color);
       lens.material.opacity = power;

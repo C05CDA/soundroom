@@ -112,3 +112,25 @@ assert(result.drops.some((t) => Math.abs(t - 12) < 0.1));
 sandbox.onmessage({ data: new Float32Array(400) });
 assert.equal(result.drops.length, 0);
 console.log("Lighting tempo, drop lookahead and silence passed.");
+
+import { flashController } from "./strobe.mjs";
+for (const chance of [0.39, 0.41]) {
+  let draws = 0;
+  const flash = flashController(() => {
+    draws++;
+    return chance;
+  });
+  assert.equal(flash(0, false, true), 0);
+  assert.equal(flash(1, true, false), 0);
+  assert.equal(flash(2, true, true), 0);
+  const pulses = Array.from({ length: 60 }, (_, i) =>
+    flash(3 + i / 20, true, false),
+  );
+  assert.equal(draws, 1);
+  assert.equal(pulses.filter((v) => v === 1).length, chance < 0.4 ? 6 : 0);
+  assert.equal(flash(6, true, false), 0);
+  flash(8, true, true);
+  assert.equal(flash(9, true, false), 0);
+  assert.equal(draws, chance < 0.4 ? 1 : 2);
+}
+console.log("Blackout trigger, pulse count, opt-in and cooldown passed.");
