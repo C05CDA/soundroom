@@ -116,18 +116,25 @@ console.log("Lighting tempo, drop lookahead and silence passed.");
 import { flashController } from "./strobe.mjs";
 for (const chance of [0.39, 0.41]) {
   let draws = 0;
-  const flash = flashController(() => {
+  const cue = flashController(() => {
     draws++;
     return chance;
   });
+  const flash = (...args) => cue(...args).pulse;
   assert.equal(flash(0, false, true), 0);
   assert.equal(flash(1, true, false), 0);
   assert.equal(flash(2, true, true), 0);
-  const pulses = Array.from({ length: 60 }, (_, i) =>
-    flash(3 + i / 20, true, false),
+  const pulses = Array.from({ length: 300 }, (_, i) =>
+    cue(3 + i / 100, true, false),
   );
   assert.equal(draws, 1);
-  assert.equal(pulses.filter((v) => v === 1).length, chance < 0.4 ? 6 : 0);
+  assert(pulses.every((v) => v.rig === chance < 0.4));
+  const hits = pulses.flatMap((v, i) =>
+    v.pulse && !pulses[i - 1]?.pulse ? [i] : [],
+  );
+  assert.equal(hits.length, chance < 0.4 ? 9 : 0);
+  for (let i = 3; i < hits.length; i++) assert(hits[i] - hits[i - 3] >= 100);
+  assert.equal(cue(6, true, false).rig, false);
   assert.equal(flash(6, true, false), 0);
   flash(8, true, true);
   assert.equal(flash(9, true, false), 0);

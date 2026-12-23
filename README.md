@@ -49,6 +49,6 @@ Both are acoustic models. In Cathedral, compare the chancel and the west doors t
 
 ### Club lighting
 
-Choose **Live show** or **Live show + fog** in Club and open **Auto • Settings** to choose Auto, Underground, Festival, Disco or Cinematic. Fog mode adds occasional CO₂ jets. Strobe and warm blinders require explicit opt-in. After a blackout there is a 40% chance of six stage pulses over three seconds, with a shared 28-second cooldown between flash cues. Avoid them if sensitive to flashes. Reduced motion disables the show.
+Choose **Live show** or **Live show + fog** in Club and open **Auto • Settings** to choose Auto, Underground, Festival, Disco or Cinematic. Fog mode adds occasional CO₂ jets. Strobe and warm blinders require explicit opt-in. After a blackout there is a 40% chance of nine synchronized rig pulses over three seconds, with a shared 28-second cooldown between flash cues. Avoid them if sensitive to flashes. Reduced motion disables the show.
 
 A local worker estimates tempo from 10 ms energy windows and marks sustained returns after quieter passages. The show uses the playback position to anticipate these returns, narrow beams and dip the lights ahead of drops. Four-beat bars are assumed. Timing and drops are estimates, especially for variable tempos. The demo uses its known 120 BPM grid. Lighting has no effect on audio.

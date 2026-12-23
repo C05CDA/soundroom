@@ -149,6 +149,10 @@ function material(r) {
  float spot=length(fract(tiles)-.25-seed*.5);
  c+=vec3(.99,.88,.69)*effects.y*step(.6,seed)*(1.-smoothstep(.03,.18,spot));
  }
+ if(wash.w>1.5){
+   if(pigment.a>.5 && pigment.a<1.5)c=vec3(.86,.95,1.)*wash.y;
+   else c=mix(c,vec3(dot(c,vec3(.3,.59,.11)))*vec3(.85,.94,1.),.78);
+ }
  c*=effects.w;
  }
  float f=length(pos-cameraPosition)/depth;

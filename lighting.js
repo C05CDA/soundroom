@@ -237,6 +237,15 @@ gl_FragColor=vec4(c*(.36+.64*step(.12,min(fract(p.x),fract(p.y)))),1.);}`,
     const lift = film ? 0.6 : look === "canopy" ? 0.58 : 1;
     const blackout = until < 0.68;
     dark += ((blackout ? 0.13 : 1) - dark) * (1 - Math.exp(-dt * 5));
+    const downbeat = section !== phrase && bar >= 4 && bar % 4 === 0;
+    const { rig, pulse } = flashes(
+      now,
+      flash,
+      blackout,
+      downbeat && !film && drive > 0.65 && until > 4 && since > 3,
+    );
+    // One shutter for every light, including reflected light in the fog.
+    const shutter = rig ? 0.22 + 0.78 * pulse : dark;
     mirror += (+disco - mirror) * fade;
     ball.visible = mirror > 0.05;
     ball.scale.setScalar(mirror);
@@ -244,8 +253,8 @@ gl_FragColor=vec4(c*(.36+.64*step(.12,min(fract(p.x),fract(p.y)))),1.);}`,
     const fans =
       !film && !disco && (rave || slot === 3 || slot === 6 || build > 0.3);
     laserPower += ((fans ? 0.33 + 0.45 * drive : 0) - laserPower) * fade;
-    laser.visible = laserPower > 0.015;
-    laser.material.opacity = laserPower * dark;
+    laser.visible = rig ? !!pulse : laserPower > 0.015;
+    laser.material.opacity = rig ? 0.82 * pulse : laserPower * dark;
     laser.material.color.copy(colors[slot % 2]);
     if (rave) laser.material.color.setHex(slot % 2 ? 0x00ff98 : 0x44eaff);
     for (let i = 0; i < 22; i++) {
@@ -260,7 +269,7 @@ gl_FragColor=vec4(c*(.36+.64*step(.12,min(fract(p.x),fract(p.y)))),1.);}`,
       );
     }
     points.needsUpdate = true;
-    const downbeat = section !== phrase && bar >= 4 && bar % 4 === 0;
+
     if (
       fog &&
       now - lastJet > 17 &&
@@ -278,21 +287,15 @@ gl_FragColor=vec4(c*(.36+.64*step(.12,min(fract(p.x),fract(p.y)))),1.);}`,
         3.6 + age * 0.48,
       );
       p.scale.set(0.36 + age, 1.35 + age, 1);
-      p.material.opacity = 0.52 * (1 - age / 1.6) * dark;
+      p.material.opacity = 0.52 * (1 - age / 1.6) * shutter;
     }
-    const pulse = flashes(
-      now,
-      flash,
-      blackout,
-      downbeat && !film && drive > 0.65 && until > 4 && since > 3,
-    );
     for (const lens of blinders) {
       lens.visible = pulse > 0;
-      lens.material.color.setHex(since < 3 ? 0xffffff : 0xffd697);
+      lens.material.color.setHex(rig ? 0xffffff : 0xffd697);
       lens.material.opacity = pulse * 0.85;
     }
     accent += ((look === "chase" || rave ? 1 : 0.22) - accent) * fade;
-    effects.set(now, mirror, accent, dark);
+    effects.set(now, mirror, accent, shutter);
     if (section !== phrase) {
       phrase = section;
       if (section % 4 === 0 && now - burst > 13 && drive > 0.25 && fog)
@@ -308,7 +311,7 @@ gl_FragColor=vec4(c*(.36+.64*step(.12,min(fract(p.x),fract(p.y)))),1.);}`,
     if (!fog) burst = -20;
     const intensity =
       (0.18 + 0.65 * drive + 0.17 * hit + 0.28 * drop) * lift * dark;
-    wash.set(phase, intensity, hit, 1);
+    wash.set(phase, rig ? pulse : intensity, hit, rig ? 2 : 1);
     for (const { beam, lens, pool, k, row, target } of heads) {
       const u = k / 4;
       const swing = Math.sin(phase + row * 0.63);
@@ -335,17 +338,17 @@ gl_FragColor=vec4(c*(.36+.64*step(.12,min(fract(p.x),fract(p.y)))),1.);}`,
         beam.scale.x + (width * (row ? 2 : 1) + 0.08 - beam.scale.x) * fade;
       beam.scale.set(radius, dir.length(), radius);
       beam.quaternion.setFromUnitVectors(down, dir.normalize());
-      const power =
-        intensity *
-        (row ? 0.55 : 1) *
-        (look === "chase"
-          ? 0.18 + 0.82 * (0.5 + 0.5 * wave) ** 3
-          : 0.82 + 0.18 * wave);
-      const color = colors[(Math.abs(k) + row) % 2];
+      const power = rig
+        ? pulse
+        : intensity *
+          (row ? 0.55 : 1) *
+          (look === "chase"
+            ? 0.18 + 0.82 * (0.5 + 0.5 * wave) ** 3
+            : 0.82 + 0.18 * wave);
+      const color = rig
+        ? goal.setHex(0xe4f5ff)
+        : colors[(Math.abs(k) + row) % 2];
       beam.material.uniforms.gel.value.copy(color);
-      if (!row && pulse && since < 3) {
-        beam.material.uniforms.gel.value.lerp(goal.setHex(0xffffff), pulse);
-      }
       beam.material.uniforms.power.value = power * 0.78;
       lens.material.color.copy(color);
       lens.material.opacity = power;
@@ -371,7 +374,7 @@ gl_FragColor=vec4(c*(.36+.64*step(.12,min(fract(p.x),fract(p.y)))),1.);}`,
       p.material.rotation = i + age * 0.25;
       p.material.color.copy(colors[i % 2]).lerp(goal.setHex(0xbbbbee), 0.33);
       p.material.opacity =
-        Math.min(1, age * 3) * (1 - age / 6) ** 2 * 0.19 * dark;
+        Math.min(1, age * 3) * (1 - age / 6) ** 2 * 0.19 * shutter;
     }
   };
 }
