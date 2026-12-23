@@ -981,7 +981,7 @@ dialog label {
       0 2px #161636;
   }
 }
-#cinemaControls {
+:is(#cinemaControls, #festivalControls) {
   position: absolute;
   z-index: 1;
   bottom: 7%;
@@ -996,7 +996,7 @@ dialog label {
   letter-spacing: 1px;
   font: bold 11px monospace;
 }
-#cinemaBus {
+:is(#cinemaBus, #festivalBus) {
   display: block;
   width: 178px;
   margin-top: 7px;
@@ -1006,13 +1006,13 @@ dialog label {
   color: #f6cb90;
 }
 @media (max-width: 850px), (pointer: coarse) {
-  #cinemaControls {
+  :is(#cinemaControls, #festivalControls) {
     bottom: auto;
     top: calc(6% + 76px);
     padding: 6px;
     font-size: 10px;
   }
-  #cinemaBus {
+  :is(#cinemaBus, #festivalBus) {
     font-size: 10px;
     width: 144px;
     margin-top: 4px;

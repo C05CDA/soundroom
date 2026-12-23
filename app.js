@@ -102,21 +102,24 @@ const rooms = [
   [
     "arena",
     "Arena",
-    56,
-    86,
-    24,
-    17,
-    9,
+    80,
+    110,
+    34,
+    13,
     10,
-    5,
-    -3,
-    3.7,
-    0.84,
-    0.83,
+    26,
+    4,
+    -1.5,
+    4.6,
+    0.82,
+    0,
     [
-      ["Floor", 0, 29],
-      ["Side stand", -21, 48],
-      ["Upper tier", 5, 78],
+      ["Floor • FOH", 0, 74],
+      ["Barricade", 0, 31],
+      ["Lower bowl", -25, 57],
+      ["Club level", 29, 62],
+      ["Upper tier", 0, 105],
+      ["Corner seats", -24, 88],
     ],
   ],
   [
@@ -136,6 +139,7 @@ const rooms = [
     [
       ["Sound desk", 0, 38],
       ["At the barrier", -3, 11],
+      ["Behind delay tower", 10, 47],
       ["Field edge", 25, 71],
     ],
   ],
@@ -223,6 +227,22 @@ const rooms = [
 for (const space of rooms) {
   const { w, d, auto, id } = space;
   space.extra = [];
+  if (id === "arena") space.bowl = { floor: 0.54, outer: 0.98, rise: 18 };
+  if (id === "festival") {
+    const width = space.span * 0.63,
+      height = 4,
+      depth = 30;
+    // Align each relay to its main hang, plus 5 ms to preserve front localization.
+    space.towers = {
+      width,
+      height,
+      depth,
+      delay:
+        Math.hypot(space.span - width, space.sy - height, depth - space.sz) /
+          343 +
+        0.005,
+    };
+  }
   if (auto) {
     space.span = w / 2 - 0.155;
     space.sy = id === "suv" ? 0.54 : 0.45;
@@ -255,17 +275,27 @@ function speaker() {
   if (room === 0 && mode === 2) return [0, 1.12, 1.62];
   return [r.span, r.sy, r.sz];
 }
+function bowlHeight(a, b) {
+  const radius = Math.hypot((a * 2) / r.w, (b * 2) / r.d - 1);
+  return (
+    1.67 +
+    r.bowl.rise *
+      clamp((radius - r.bowl.floor) / (r.bowl.outer - r.bowl.floor), 0, 1)
+  );
+}
 function update() {
   const [span, sy, sz] = speaker();
-  const y = r.auto
-    ? room === 6
-      ? 1.19
-      : 1.32
-    : r.rise
-      ? 1.47 + r.rise * clamp(((z - sz - 3) * 12) / (r.d - sz - 5), 0, 11)
-      : r.h > 4
-        ? 1.67
-        : 1.36;
+  const y = r.bowl
+    ? bowlHeight(x, z)
+    : r.auto
+      ? room === 6
+        ? 1.19
+        : 1.32
+      : r.rise
+        ? 1.47 + r.rise * clamp(((z - sz - 3) * 12) / (r.d - sz - 5), 0, 11)
+        : r.h > 4
+          ? 1.67
+          : 1.36;
   look(x, y, z, yaw, pitch);
   $("deg").textContent = Math.round(yaw / rad) + "°";
   $("yaw").value = yaw / rad;
@@ -290,6 +320,15 @@ function drawMap() {
     m.moveTo(2, i * 39 + 2);
     m.lineTo(338, i * 39 + 2);
     m.stroke();
+  }
+  if (r.bowl) {
+    m.strokeStyle = "#80749d";
+    for (let i = 0; i <= 3; i++) {
+      let radius = r.bowl.floor + (i * (r.bowl.outer - r.bowl.floor)) / 3;
+      m.beginPath();
+      m.ellipse(170, 120, 168 * radius, 117 * radius, 0, 0, Math.PI * 2);
+      m.stroke();
+    }
   }
   speakerMap(m, span, sy, sz);
   m.save();
@@ -321,8 +360,14 @@ function choose(n, instant = false) {
     x = a;
     z = b;
   } else destination = [a, b];
-  yaw = 0;
-  pitch = r.auto ? -0.12 : room === 0 ? -0.085 : 0;
+  yaw = r.bowl ? Math.atan2(-a, b - r.sz) : 0;
+  pitch = r.bowl
+    ? Math.atan2(7 - bowlHeight(a, b), Math.max(30, Math.hypot(a, b - r.sz)))
+    : r.auto
+      ? -0.12
+      : room === 0
+        ? -0.085
+        : 0;
   update();
 }
 function select(n) {
@@ -330,7 +375,11 @@ function select(n) {
   r = rooms[n];
   mode = 0;
   $("cinemaControls").hidden = r.id !== "cinema";
-  $("tip").hidden = r.id === "cinema";
+  $("tip").hidden = r.id === "cinema" || !!r.towers;
+  $("festivalControls").hidden = !r.towers;
+  $("festivalBus").value = "full";
+  if (r.towers)
+    $("delayTime").textContent = Math.round(r.towers.delay * 1000) + " ms";
   $("cinemaBus").value = "full";
   $("title").textContent = r.name;
   $("num").textContent = "0" + (n + 1) + " / 09";
@@ -392,9 +441,15 @@ $("yaw").oninput = (e) => {
   yaw = e.target.value * rad;
   update();
 };
+function constrainBowl(a, b) {
+  if (!r.bowl) return [a, b];
+  const k = Math.max(1, Math.hypot((2 * a) / r.w, (2 * b) / r.d - 1) / 0.955);
+  return [a / k, r.d / 2 + (b - r.d / 2) / k];
+}
 function move(a, b, manual = true) {
   x = clamp(a, -r.w * 0.46, r.w * 0.46);
-  z = clamp(b, r.auto ? 1.51 : room === 0 ? 2.77 : r.sz + 0.6, r.d * 0.96);
+  z = clamp(b, r.auto ? 1.51 : room === 0 ? 2.77 : r.sz + 0.6, r.d * 0.98);
+  [x, z] = constrainBowl(x, z);
   if (manual) $("seat").value = -1;
   update();
 }
@@ -415,10 +470,11 @@ for (const el of [$("map"), $("view")]) {
         clamp(
           ((e.clientY - b.top) / b.height) * r.d,
           r.auto ? 1.51 : room === 0 ? 2.77 : r.sz + 0.6,
-          r.d * 0.96,
+          r.d * 0.98,
         ),
       ];
       destination[0] = clamp(destination[0], -r.w * 0.46, r.w * 0.46);
+      destination = constrainBowl(...destination);
       $("seat").value = -1;
       if (reduceMotion.matches) {
         move(...destination);
@@ -477,6 +533,10 @@ const movementKeys = [
 ];
 window.addEventListener("keydown", (e) => {
   const k = e.key.toLowerCase();
+  if (k === "shift") {
+    keys.add(k);
+    return;
+  }
   if (
     e.metaKey ||
     e.ctrlKey ||
@@ -516,7 +576,8 @@ function animate(time) {
   const right = stickX + down("d", "arrowright") - down("a", "arrowleft");
   const forward = stickY + down("w", "arrowup") - down("s", "arrowdown");
   const speed =
-    clamp(r.d * 0.102, 0.65, 5.7) / Math.max(1, Math.hypot(right, forward));
+    ((keys.has("shift") ? 2.2 : 1) * clamp(r.d * 0.102, 0.65, 5.7)) /
+    Math.max(1, Math.hypot(right, forward));
   const ease = 1 - Math.exp(-dt * 13);
   vx += (speed * (right * Math.cos(yaw) + forward * Math.sin(yaw)) - vx) * ease;
   vz += (speed * (right * Math.sin(yaw) - forward * Math.cos(yaw)) - vz) * ease;

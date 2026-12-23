@@ -4,7 +4,7 @@
 
 Play the demo or load a local mono or stereo file. Audio stays in the browser. Drag to turn, use WASD, arrows or the map to move, and double-click to face forward.
 
-Movement uses continuous acceleration and braking. On touchscreens use the lower-left pad to walk and drag the scene to turn. Floor map and seat changes glide to the selected position. Reduced motion preferences disable automatic glides and music-driven animation. The standing crowds, beams and meters follow the playing track’s bass transients and energy.
+Hold Shift while moving with WASD or the arrow keys to sprint at 2.2× walking speed. Movement uses continuous acceleration and braking. On touchscreens use the lower-left pad to walk and drag the scene to turn. Floor map and seat changes glide to the selected position. Reduced motion preferences disable automatic glides and music-driven animation. The standing crowds, beams and meters follow the playing track’s bass transients and energy.
 
 ## Listening guide
 
@@ -36,3 +36,9 @@ See [data sources and licenses](acoustics/NOTICE.md).
 Serve the checked-in assets with `python3 -m http.server 8000` and open http://localhost:8000. Remote hosts require HTTPS.
 
 Run `npm ci`, then `npm run build` to compile scene.js and engine.ts. Run `node test.mjs` to check decay, stereo routing and convolution boundaries. Commit room.js and engine.wasm with their sources. GitHub Pages serves the root of gh-pages.
+
+### Arena and festival
+
+In Arena, walk from the floor into the three-tier bowl or choose one of six listening positions. Listener elevation follows the stands. The model combines steered array sections, floor and roof reflections, scattered returns from the bowl and crowd-dependent decay. This is a simulated venue, not a measured arena response.
+
+In Festival, compare Stage only, Towers only and the combined system. Try Behind delay tower and then At the barrier. Both towers receive the mix continuously and aim downfield. Their electronic delay equals the propagation time from the corresponding main array plus 5 ms. Sound then travels from the tower to your position. The speaker lights indicate signal at the cabinet, so they can be active even where you hear very little of that feed.

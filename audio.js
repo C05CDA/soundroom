@@ -249,7 +249,7 @@ function spatialize(span, sy, sz, y, distance) {
     (subDistance + 0.74) / 343,
     ctx.currentTime,
   );
-  const rt = r.rt * (1 - 0.46 * people);
+  const rt = r.rt * (1 - (r.bowl ? 0.52 : 0.46) * people);
   const size = clamp(r.d * 0.0022, 0.005, 0.051);
   const decay = Math.min(0.94, Math.pow(0.001, (size * 1.35) / rt));
   fx.port.postMessage([
@@ -258,8 +258,14 @@ function spatialize(span, sy, sz, y, distance) {
     0.72 - people * 0.38 - (r.auto ? 0.16 : 0),
     1,
   ]);
-  sendDelay.delayTime.setValueAtTime(distance / 343, ctx.currentTime);
-  target(exciter.frequency, 9700 - people * 4300);
+  const travel = r.bowl
+    ? Math.hypot(Math.abs(x) - span, z - sz, y - sy)
+    : distance;
+  sendDelay.delayTime.setValueAtTime(travel / 343, ctx.currentTime);
+  target(
+    exciter.frequency,
+    r.bowl ? 5800 - people * 2400 : 9700 - people * 4300,
+  );
   const ambience = $("ambience").value / 100;
   target(
     late.gain,
@@ -268,7 +274,7 @@ function spatialize(span, sy, sz, y, distance) {
       (1 - blend) *
       r.reflect *
       (1 - 0.45 * people) *
-      0.83,
+      (r.bowl ? 0.61 : 0.83),
   );
   target(roomTails.control.gain, room === 0 ? blend * 0.235 * ambience : 0);
   target(

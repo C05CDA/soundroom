@@ -1,11 +1,14 @@
 // Feed coefficients are shared with the impulse builder. Side and rear
 // cabinets share stereo buses, with a different delay for each cabinet.
-const feeds = new Float32Array(10);
+const feeds = new Float32Array(12);
 const routing = () => {
   const cinema = r.id === "cinema";
   const monitor = cinema ? $("cinemaBus").value : "full";
   return {
-    screen: monitor !== "surround",
+    screen:
+      monitor !== "surround" &&
+      (!r.towers || $("festivalBus").value !== "towers"),
+    towers: !!r.towers && $("festivalBus").value !== "stage",
     main: cinema ? 0.77 : 1,
     center: 0.22,
     same: monitor === "screen" ? 0 : 0.132,
@@ -25,7 +28,7 @@ function connectMeters(input, sub) {
 function measureFeeds() {
   feeds.fill(0);
   if (!probes || !source || bypass || master.gain.value < 0.0001) return;
-  const { main, screen, center, same, cross } = routing();
+  const { main, screen, center, same, cross, towers } = routing();
   const [left, right, bass] = probes.map(({ reader, block }) => {
     reader.getFloatTimeDomainData(block);
     return block;
@@ -44,6 +47,11 @@ function measureFeeds() {
       feeds[2] += ((a + b) * center) ** 2;
       if (subEnabled) feeds[5] += bass[j] ** 2;
     }
+    if (towers) {
+      feeds[10] += (a * 0.54) ** 2;
+      feeds[11] += (b * 0.54) ** 2;
+    }
+    if (r.towers) continue;
     feeds[3] += (a * same + b * cross) ** 2;
     feeds[4] += (b * same + a * cross) ** 2;
     feeds[6] += (0.89 * (a - lLow)) ** 2;
@@ -60,7 +68,8 @@ function measureFeeds() {
 function speakerMap(m, span, sy, sz) {
   const list = [["main", span, sy, sz], ...r.extra];
   if (r.h > 4) list.push(["sub", 0, 0.67, sz]);
-  if (r.id === "festival") list.push(["tower", span * 0.63, 4, 30]);
+  if (r.towers)
+    list.push(["tower", r.towers.width, r.towers.height, r.towers.depth]);
   for (const [kind, width, , depth] of list) {
     for (const sign of width ? [-1, 1] : [1]) {
       const channel = sign === 1 ? 1 : 0;
@@ -72,10 +81,9 @@ function speakerMap(m, span, sy, sz) {
         sub: 5,
         high: 6 + channel,
         rear: 8 + channel,
-        tower: channel,
+        tower: 10 + channel,
       }[kind];
-      const strength =
-        kind === "tower" ? (z > 32 ? feeds[bus] * 0.75 : 0) : feeds[bus];
+      const strength = feeds[bus];
       const color =
         kind === "main" ? "#77f5ed" : kind === "sub" ? "#fc81af" : "#ffb964";
       const a = 170 + (sign * width * 310) / r.w,
@@ -117,3 +125,6 @@ document.getElementById("cinemaBus").onchange = () => {
   if (bypass) $("wet").click();
   else update();
 };
+
+document.getElementById("festivalBus").onchange =
+  document.getElementById("cinemaBus").onchange;

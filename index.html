@@ -61,7 +61,18 @@
           <option value="surround">Surrounds only</option>
         </select></label
       >
-      <div id="tip"><kbd>DRAG</kbd> Look &nbsp; <kbd>WASD</kbd> Walk</div>
+      <label id="festivalControls" hidden
+        >Delay towers · <span id="delayTime"></span>
+        <select id="festivalBus" aria-label="Festival speakers">
+          <option value="full">Stage + towers</option>
+          <option value="stage">Stage only</option>
+          <option value="towers">Towers only</option>
+        </select></label
+      >
+      <div id="tip">
+        <kbd>DRAG</kbd> Look &nbsp; <kbd>WASD</kbd> Walk &nbsp;
+        <kbd>Shift</kbd> Sprint
+      </div>
       <div id="stick" aria-label="Drag to walk" role="group"><span></span></div>
       <aside>
         <div class="scope">Floor map <span id="feedState">IDLE</span></div>
@@ -149,8 +160,10 @@
       </p>
       <p>
         Choose a space above the scene. Drag to look around. Hold WASD, use the
-        arrow keys or the floor map. On touchscreens, drag the lower-left pad to
-        walk. Double-click the scene to face forward.
+        arrow keys or the floor map. Hold Shift while moving to sprint. In
+        Festival, choose Behind delay tower and switch between Stage only and
+        Towers only. On touchscreens, drag the lower-left pad to walk.
+        Double-click the scene to face forward.
       </p>
       <p>
         Compare listening positions below the scene. The map shows mains in

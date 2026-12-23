@@ -120,7 +120,7 @@ function calculate(state, hrir, recording) {
       mark(offset, 6144);
     }
   }
-  const ref = Math.hypot(span, r.seats[0][2] - sz, sy - y);
+  const ref = r.bowl ? 31 : Math.hypot(span, r.seats[0][2] - sz, sy - y);
   const cube = r.id === "studio" && mode === 2;
   const surfaces = materials[r.id];
   for (let s = 0; s < 2 && blend < 1; s++) {
@@ -198,6 +198,63 @@ function calculate(state, hrir, recording) {
       mark(n, 320);
     }
     const sign = 2 * s - 1;
+    if (r.towers && state.mix.towers) {
+      // Feed stays active across the field. Coverage falls away off-axis and behind the cabinet.
+      const { width, height, depth, delay } = r.towers;
+      const dx = x - sign * width,
+        dz = z - depth,
+        dy = y - height;
+      const angle = Math.atan2(dx, dz) + sign * 0.28;
+      const pattern =
+        0.048 + 0.952 * Math.pow(Math.max(0, Math.cos(angle)), 1.6);
+      const aim = Math.atan2(dy, Math.hypot(dx, dz)) + 0.17;
+      const level = 0.54 * pattern * Math.max(0.2, Math.cos(aim));
+      path(sign * width, height, depth, level, 0.92, 0, delay * 343);
+      path(sign * width, -height, depth, level * 0.27, 0.42, 1, delay * 343);
+    }
+    if (r.towers && !state.mix.screen) continue;
+    if (r.bowl) {
+      const direct = Math.hypot(sx - x, sy - y, sz - z);
+      // Approximate a curved vertical array by three sections, steered to the middle floor.
+      for (let j = -1; j <= 1; j++) {
+        const elevation = sy + j * 3;
+        const reach = Math.hypot(sx - x, elevation - y, sz - z);
+        const steering =
+          Math.hypot(30, span, sy - 1.67) -
+          Math.hypot(30, span, elevation - 1.67);
+        const angle = Math.atan2(y - elevation, Math.hypot(x - sx, z - sz));
+        const lobe = Math.exp(-4 * (angle + 0.22 - j * 0.23) ** 2);
+        // Align low frequencies while allowing some high-frequency interference.
+        const relative = reach + steering - direct;
+        path(
+          sx,
+          elevation,
+          sz,
+          (j === 0 ? 0.78 : 0.17) * (0.5 + 0.5 * lobe),
+          0.52 + 0.48 * lobe,
+          0,
+          direct - reach + 0.15 * relative,
+        );
+      }
+      const occupied = 1 - people * 0.55;
+      path(sx, -sy, sz, 0.39 * occupied, 0.54, 1);
+      path(sx, 2 * r.h - sy, sz, 0.44, 0.61, 1);
+      // Two rings of diffuse returns from the seating decks and the roof fascia.
+      for (let ring = 0; ring < 2; ring++)
+        for (let i = 0; i < 18; i++) {
+          const angle = ((i + ring * 0.5) * Math.PI) / 9;
+          const rad = ring ? 0.966 : 0.73;
+          const a = Math.sin(angle) * r.w * 0.5 * rad,
+            c = r.d * 0.5 * (1 + Math.cos(angle) * rad);
+          const b = ring ? 21 : 8;
+          const leg = Math.hypot(a - sx, b - sy, c - sz);
+          const total = leg + Math.hypot(a - x, b - y, c - z);
+          const strength =
+            (ring ? 0.063 : 0.09 * occupied) * Math.min(1, 63 / total);
+          path(a, b, c, strength, ring ? 0.54 : 0.38, 1, leg);
+        }
+      continue;
+    }
     if (r.auto) {
       path(sx, sy, sz, 0.97, 1, 0, 0, "woofer");
       for (const [type, span, height, depth] of r.extra) {
@@ -252,8 +309,6 @@ function calculate(state, hrir, recording) {
     }
     if (r.id === "studio") path(sx, 1.7 - sy, sz, 0.34, 0.86, 1);
     if (r.auto) path(sx, sy, sz - 0.24, 0.37, 0.87, 1);
-    if (r.id === "festival" && z > 32)
-      path(sx * 0.63, 4, 30, 0.54, 0.89, 1, 23);
   }
   // Pack only occupied partitions. Each complex bin stores both ears.
   const data = new Float32Array(parts.size * 1050);

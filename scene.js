@@ -20,8 +20,6 @@ window.speakerLights = (levels) => {
       dirty = true;
     }
   }
-  const active = pose && pose[2] > 32;
-  for (let i = 0; i < 2; i++) lamps[10 + i] = active ? levels[i] * 0.75 : 0;
 };
 const rhythm = new T.Vector3();
 let dancer = null,
@@ -526,7 +524,7 @@ function vehicle(r) {
   box(0, h - 0.135, 1, 0.35, 0.1, 0.06);
   panel(0, h - 0.135, 1.035, 0.328, 0.085, "night");
 }
-function array(x, y, z, scale, n) {
+function array(x, y, z, scale, n, relay = false) {
   for (let j = 0; j < n; j++) {
     let k = j - (n - 1) / 2,
       curve = Math.max(-k, 0);
@@ -561,7 +559,7 @@ function array(x, y, z, scale, n) {
       0.24 * scale,
       0.02,
       cyan,
-      -(z === 30 ? 11 : 1) - (x > 0 ? 1 : 0),
+      -(relay ? 11 : 1) - (x > 0 ? 1 : 0),
     );
     for (let i = first; i < pieces.length; i++)
       pieces[i]
@@ -570,12 +568,232 @@ function array(x, y, z, scale, n) {
         .translate(x, h, d);
   }
 }
+// Build the bowl in sections so the renderer can cull whole seating blocks.
+function arena(r, count) {
+  const { w, d, h, span, sy, sz, bowl } = r;
+  const sectors = 36,
+    rows = 24,
+    step = (bowl.outer - bowl.floor) / rows;
+  const point = (angle, radius, y) => [
+    (Math.sin(angle) * radius * w) / 2,
+    y,
+    d / 2 + (Math.cos(angle) * radius * d) / 2,
+  ];
+  const mat = material(r);
+  mat.side = T.DoubleSide;
+  const delta = (Math.PI * 2) / sectors;
+  for (let sector = 0; sector < sectors; sector++) {
+    const start = sector * delta;
+    const positions = [],
+      colors = [],
+      motion = [];
+    function quad(a, b, c, e, tint, lit = 0, nod) {
+      const col = rgb(tint);
+      for (let p of [a, b, c, a, c, e]) {
+        positions.push(...p);
+        colors.push(col.x, col.y, col.z, lit);
+        motion.push(...(nod || [0, 0, 0]));
+      }
+    }
+    function strip(rad, y0, y1, color, lit = 0, from = 0, to = 1) {
+      const a = start + delta * from,
+        b = start + delta * to;
+      quad(
+        point(a, rad, y0),
+        point(b, rad, y0),
+        point(b, rad, y1),
+        point(a, rad, y1),
+        color,
+        lit,
+      );
+    }
+    strip(0.992, 0, h, 0x14132b);
+    for (let j = 0; j < rows; j++) {
+      const radius = bowl.floor + step * j;
+      const y = (j * bowl.rise) / rows;
+      const tier = Math.floor(j / 8);
+      const levelColor = [cyan, pink, 0x9071ff][tier];
+      const a = start,
+        b = start + delta;
+      quad(
+        point(a, radius, y),
+        point(b, radius, y),
+        point(b, radius + step, y),
+        point(a, radius + step, y),
+        0x24243d,
+      );
+      strip(radius + step, y, y + 0.76, 0x3c3b64);
+      const aisle = sector % 2 === 0 ? 0.12 : 0.015;
+      if (aisle > 0.1) strip(radius + step, y, y + 0.087, amber, 1, 0, 0.108);
+      if (j % 8 === 0) {
+        strip(radius - 0.006, y - 0.6, y + 0.69, black);
+        strip(radius - 0.008, y + 0.17, y + 0.52, levelColor, 1, 0.016, 0.987);
+        strip(radius - 0.008, y + 0.57, y + 0.64, ivory, 1);
+        continue;
+      }
+      if (j % 8 < 4 && sector % 3 === 0) {
+        strip(radius - 0.002, y, y + 1.1, 0x09091a, 0, 0.33, 0.68);
+        if (j % 8 === 3)
+          strip(radius - 0.004, y + 1, y + 1.16, cyan, 1, 0.39, 0.61);
+      }
+      const seats = Math.round(13 * radius);
+      for (let k = 0; k < seats; k++) {
+        const u = aisle + ((1 - aisle) * (k + 0.5)) / seats;
+        if (j % 8 < 4 && sector % 3 === 0 && Math.abs(u - 0.5) < 0.2) continue;
+        const seed = 10000 * sector + 100 * j + k + 1;
+        const seated = random(seed) < count;
+        const width = 0.36 / seats;
+        const color = seated
+          ? [0x211e3c, 0x673261, 0x404276, 0x22588c, 0x16112c][seed % 5]
+          : 0x383478;
+        strip(
+          radius + step * 0.48,
+          y + 0.19,
+          y + 0.94,
+          color,
+          0,
+          u - width,
+          u + width,
+        );
+        if (!seated) continue;
+        const angle = start + u * delta;
+        const neck = point(angle, radius + step * 0.44, y + 1.09);
+        const phase = [-0.1 - random(seed + 33) * 6.28, neck[1], neck[2]];
+        const left = angle - width * delta * 0.54,
+          right = angle + width * delta * 0.54;
+        quad(
+          point(left, radius + step * 0.44, y + 0.91),
+          point(right, radius + step * 0.44, y + 0.91),
+          point(right, radius + step * 0.44, y + 1.23),
+          point(left, radius + step * 0.44, y + 1.23),
+          seed % 3 ? 0x1b1024 : 0x9c5e65,
+          0,
+          phase,
+        );
+        if (random(seed + 13) > 0.89)
+          strip(
+            radius + step * 0.31,
+            y + 0.78,
+            y + 0.91,
+            ivory,
+            1,
+            u - 0.008,
+            u + 0.008,
+          );
+      }
+    }
+    for (const height of [21, 25, 30]) {
+      strip(0.981, height, height + 0.25, 0x434769);
+      for (let j = 0; j < 5; j++)
+        strip(
+          0.964,
+          height + 0.3,
+          height + 0.7,
+          sector % 4 ? cyan : ivory,
+          1,
+          j * 0.2,
+          j * 0.2 + 0.085,
+        );
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
+    geo.setAttribute("paint", new T.Float32BufferAttribute(colors, 4));
+    geo.setAttribute("motion", new T.Float32BufferAttribute(motion, 3));
+    geo.computeVertexNormals();
+    scene.add(new T.Mesh(geo, mat));
+  }
+  // Roof beams, catwalks and video cube.
+  for (let i = -6; i <= 6; i++) {
+    const len = 2 * Math.sqrt(1 - (i / 7) ** 2) * 39;
+    box(0, 30, 55 + i * 7, len, 1.05, 0.56, steel);
+    for (let j = -4; j <= 4; j++)
+      box((j * len) / 10, 29.3, 55 + i * 7, 1.6, 0.24, 0.68, ivory, 1);
+  }
+  for (let s of sides)
+    for (let t of sides) box(s * 4.5, 23, 48 + t * 4.5, 0.12, 15, 0.12, steel);
+  box(0, 15, 48, 10.8, 6.6, 10.8, black);
+  for (let y of [11.9, 18.1]) box(0, y, 48, 11, 0.22, 11, cyan, 1);
+  for (let i = 0; i < 4; i++) {
+    const rot = (i * Math.PI) / 2;
+    panel(
+      5.43 * Math.sin(rot),
+      15,
+      48 + 5.43 * Math.cos(rot),
+      10.2,
+      5.25,
+      "city",
+      rot,
+    );
+  }
+  // End stage and flown left/right systems.
+  box(0, 0.84, sz - 4, 31, 1.68, 8, black);
+  box(0, 1.57, sz + 0.02, 30, 0.1, 0.11, pink, 1);
+  box(0, 8, sz - 5, 22, 12, 0.54, black);
+  panel(0, 8, sz - 4.7, 21.5, 11.5, "night");
+  box(0, 16, sz, 32, 0.48, 0.64, steel);
+  for (let s of sides) {
+    for (let u of [-0.85, 0.85])
+      box(s * span + u, 20, sz - 0.65, 0.12, 21, 0.12, steel);
+    array(s * span, sy, sz, 1.7, 11);
+    for (let i = 0; i < 5; i++)
+      box(
+        s * (11.2 + i * 0.75),
+        7,
+        sz - 3,
+        0.34,
+        8 + random(i) * 5,
+        0.35,
+        i % 2 ? pink : cyan,
+        1,
+      );
+    for (let i = 0; i < 3; i++) {
+      box(s * (0.85 + i * 1.65), 0.8, sz, 1.58, 1.55, 1.25);
+      driver(s * (0.85 + i * 1.65), 0.8, sz + 0.64, 0.62, false);
+      box(s * (0.85 + i * 1.65), 1.49, sz + 0.65, 0.6, 0.07, 0.08, pink, -6);
+    }
+  }
+  for (let i = -6; i <= 6; i++) {
+    const x = i * 2.35;
+    box(x, 15.3, sz, 0.64, 0.91, 0.75);
+    disc(x, 15.27, sz + 0.4, 0.28, ivory, 1);
+    const beam = new T.Mesh(
+      new T.ConeGeometry(1.7, 15, 8),
+      new T.MeshBasicMaterial({
+        color: i % 2 ? pink : cyan,
+        transparent: true,
+        opacity: 0.145,
+        blending: T.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    beams.push({ beam, k: i * 0.63, x, y: 15, length: 7.5 });
+    beam.rotation.z = -i * 0.63 * 0.19;
+    beam.position.set(
+      x + Math.sin(beam.rotation.z) * 7.5,
+      15 - Math.cos(beam.rotation.z) * 7.5,
+      sz + 1,
+    );
+    scene.add(beam);
+  }
+  for (let i = 1; i <= count * 590; i++) {
+    let x = (random(i * 37) - 0.5) * w * bowl.floor,
+      z = sz + 3 + random(i + 17) * 54;
+    if (
+      Math.hypot((x * 2) / w, (2 * z) / d - 1) > bowl.floor - 0.015 ||
+      Math.abs(x) < 1.5 ||
+      Math.abs(z - 56) < 1
+    )
+      continue;
+    person(x, 1.45 + random(91 * i) * 0.34, z, 0, i);
+  }
+}
+
 function venue(r, count) {
   const { w, d, h, span, sy, sz, id } = r;
   const seated = !!r.rise,
     outside = id === "festival",
     stage = span * 1.73,
-    large = outside || id === "arena";
+    large = outside;
   const scale = large ? 1.82 : 1;
   box(0, 0.55, sz * 0.5, stage, 1.1, sz);
   if (outside) {
@@ -719,8 +937,9 @@ function venue(r, count) {
       );
     array(s * span, sy, sz, scale, large ? 7 : 5);
     if (outside) {
-      box(s * span * 0.63, 1.5, 30, 0.36, 3, 0.36);
-      array(s * span * 0.63, 4, 30, 1, 4);
+      const { width, height, depth } = r.towers;
+      box(s * width, 1.5, depth, 0.36, 3, 0.36);
+      array(s * width, height, depth, 1, 4, true);
       for (let j = 0; j < 9; j++) {
         box(s * (17 + j * 1.57), 2, 3, 0.07, 4, 0.07);
         box(
@@ -747,11 +966,6 @@ function venue(r, count) {
       if (id === "club" && i % 3 === 1)
         box(s * w * 0.385, h / 2, z, 0.5, h, 0.5);
     }
-    if (id === "arena")
-      for (let j = 0; j < 5; j++) {
-        box(s * (w / 2 - 3), j * 3.4 + 3, d / 2, 6, 0.45, d, steel);
-        box(s * (w / 2 - 6), j * 3.4 + 3, d / 2, 0.1, 0.14, d, cyan, 1);
-      }
   }
   for (let i = 0; i < (id === "cinema" ? 0 : outside ? 1 : 6); i++) {
     let z = sz + (i * d) / 6;
@@ -792,7 +1006,7 @@ function venue(r, count) {
         box(s * 0.96, y + 0.02, z, 0.22, 0.06, 0.5, amber, 1);
         for (let i = 1; i <= 10; i++) {
           let x = s * (0.88 + (i * (w - 3)) / 22);
-          chair(x, y, z, 0.82, id === "arena" ? 0x303566 : 0xa9294a);
+          chair(x, y, z, 0.82, 0xa9294a);
           if (random(i * 131 + j * 57 + s) < count)
             person(x, y + 1.31, z, 0.86, i + j);
         }
@@ -907,6 +1121,7 @@ window.build = (r, mode, count) => {
   if (id === "studio") studio(mode);
   else if (id === "living") home();
   else if (r.auto) vehicle(r);
+  else if (r.bowl) arena(r, count);
   else venue(r, count);
   // Cull distant sections of the audience outside the camera frustum.
   const chunks = new Map();
